@@ -37,6 +37,7 @@ class AggregateSummaryRequest(BaseModel):
 
 class TaskMarkdownExportRequest(BaseModel):
     target: Literal["markdown", "obsidian"] = "obsidian"
+    note_view: Literal["auto", "text", "visual"] = "auto"
     include_transcript: bool = False
     output_dir: str | None = None
 
@@ -716,11 +717,18 @@ class KnowledgeConversationMessagesResponse(BaseModel):
     messages: list[KnowledgeMessageResponse] = Field(default_factory=list)
 
 
+class KnowledgeNoteContext(BaseModel):
+    task_id: str = Field(min_length=1, max_length=128)
+    selection: str = Field(min_length=1, max_length=2000)
+    section_title: str = Field(default="", max_length=240)
+
+
 class KnowledgeAskRequest(BaseModel):
     query: str
     context_limit: int = 5
     history: list[KnowledgeChatHistoryItem] = Field(default_factory=list)
     references: list[KnowledgeReference] = Field(default_factory=list)
+    note_context: KnowledgeNoteContext | None = None
 
 
 class KnowledgeJobItemResponse(BaseModel):
@@ -782,6 +790,10 @@ class KnowledgeSourceRef(BaseModel):
     video_title: str | None = None
     page_title: str | None = None
     page_number: int | None = None
+    anchor_seconds: float | None = None
+    excerpt: str | None = None
+    frame_id: str | None = None
+    evidence_kind: Literal["visual", "page_summary", "transcript"] | None = None
 
 
 KnowledgeMessageResponse.model_rebuild()

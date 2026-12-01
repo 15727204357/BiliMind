@@ -4,6 +4,7 @@ import shutil
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import FileResponse, StreamingResponse
@@ -327,18 +328,22 @@ def export_task_markdown(request: Request, task_id: str, body: TaskMarkdownExpor
         settings_manager.current,
         task_id,
         target=body.target,
+        note_view=body.note_view,
         include_transcript=body.include_transcript,
         output_dir=body.output_dir,
     )
 
 
 @router.get("/{task_id}/exports/download")
-def download_task_markdown(request: Request, task_id: str, target: str = "markdown", include_transcript: bool = False):
+def download_task_markdown(
+    request: Request, task_id: str, target: str = "markdown", include_transcript: bool = False,
+    note_view: Literal["auto", "text", "visual"] = "auto",
+):
     directory = Path(tempfile.mkdtemp(prefix="bilimind-export-"))
     try:
         exported = export_task_markdown_artifact(
             request.app.state.task_repository, settings_manager.current, task_id,
-            target=target, include_transcript=include_transcript,
+            target=target, include_transcript=include_transcript, note_view=note_view,
             output_dir=str(directory), persist_artifact=False,
         )
         markdown = Path(exported.path)

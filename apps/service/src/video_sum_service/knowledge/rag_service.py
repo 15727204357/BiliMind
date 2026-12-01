@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from math import isfinite
 
 from fastapi import HTTPException
 
+from video_sum_core.utils import extract_bilibili_page
 from video_sum_infra.config import ServiceSettings
 from video_sum_service.knowledge.context_compactor import summary_snapshot
 from video_sum_service.knowledge.index_service import KnowledgeIndexService, format_anchor_seconds
@@ -20,7 +23,8 @@ from video_sum_service.knowledge.local_llm import (
 )
 from video_sum_service.knowledge.tag_service import TagService
 from video_sum_service.repository import SqliteTaskRepository
-from video_sum_service.schemas import KnowledgeAskResponse, KnowledgeChatHistoryItem, KnowledgeReference, KnowledgeSourceRef
+from video_sum_service.schemas import KnowledgeAskResponse, KnowledgeChatHistoryItem, KnowledgeNoteContext, KnowledgeReference, KnowledgeSourceRef
+from video_sum_service.task_artifacts import load_visual_context
 
 
 KNOWLEDGE_QA_SYSTEM_PROMPT = (
@@ -743,6 +747,8 @@ class RagService:
         tag_service: TagService,
         settings: ServiceSettings,
     ) -> None:
+        self._repository = repository
+        self._settings = settings
         self._tag_service = tag_service
         self._agent = KnowledgeAgent(repository, index_service, settings)
 
@@ -756,6 +762,141 @@ class RagService:
     ) -> KnowledgeAskResponse:
         run = self._agent.execute(query, context_limit=context_limit, history=history, references=references, summary_text=summary_text)
         return KnowledgeAskResponse(query=run.plan.query, answer=run.answer, sources=run.sources)
+
+    def ask_from_note(
+        self, query: str, context: KnowledgeNoteContext, history: list[KnowledgeChatHistoryItem],
+    ) -> KnowledgeAskResponse:
+        question = query.strip()
+        if not question or not context.selection.strip():
+            raise HTTPException(status_code=400, detail="请选择笔记内容并输入问题。")
+        task = self._repository.get_task(context.task_id)
+        if task is None or task.result is None or not task.video_id:
+            raise HTTPException(status_code=404, detail="找不到这版笔记的来源视频。")
+        result = task.result
+        title = task.page_title or task.task_input.title or "来源视频"
+        page = task.page_number if task.page_number is not None else extract_bilibili_page(task.task_input.source)
+
+        def normalized(text: str) -> str:
+            return "".join(character for character in text.casefold() if character.isalnum())
+
+        def terms(text: str) -> set[str]:
+            cleaned = normalized(text)
+            return {cleaned[index:index + 2] for index in range(len(cleaned) - 1)}
+
+        chapter_starts = sorted(
+            (float(chapter["start"]), str(chapter.get("title") or ""))
+            for chapter in result.timeline
+            if isinstance(chapter, dict) and isinstance(chapter.get("start"), (int, float))
+        )
+        heading = normalized(context.section_title)
+        chapter_matches = [index for index, (_, name) in enumerate(chapter_starts) if heading and heading == normalized(name)]
+        scope = None
+        if len(chapter_matches) == 1 and page != 0:
+            index = chapter_matches[0]
+            scope = (chapter_starts[index][0], chapter_starts[index + 1][0] if index + 1 < len(chapter_starts) else float("inf"))
+
+        selection_terms = terms(context.selection)
+        question_terms = terms(question)
+        candidates: list[tuple[int, float | None, str, str | None, int | None]] = []
+
+        def add_source(
+            text: str, start: object = None, frame_id: str | None = None, source_page: int | None = None,
+        ) -> None:
+            text = text.strip()
+            if not text:
+                return
+            seconds = float(start) if page != 0 and isinstance(start, (int, float)) and isfinite(start) and start >= 0 else None
+            for offset in range(0, len(text), 750):
+                excerpt = text[offset:offset + 900]
+                text_terms = terms(excerpt)
+                score = len(text_terms & selection_terms) + 2 * len(text_terms & question_terms)
+                if score:
+                    if scope is not None and seconds is not None and scope[0] <= seconds < scope[1]:
+                        score += 4
+                    candidates.append((score, seconds, excerpt.strip(), frame_id, source_page))
+                if offset + 900 >= len(text):
+                    break
+
+        if page == 0:
+            source_page = None
+            for line in result.transcript_text.splitlines():
+                heading_match = re.match(r"^##\s+P([1-9]\d*)\b", line)
+                if heading_match:
+                    source_page = int(heading_match.group(1))
+                elif source_page is not None:
+                    add_source(line, source_page=source_page)
+            if source_page is None:
+                if result.segments:
+                    for segment in result.segments:
+                        part = segment.get("start")
+                        if isinstance(part, (int, float)) and isfinite(part) and part >= 1 and float(part).is_integer():
+                            add_source(str(segment.get("text") or ""), source_page=int(part))
+                else:
+                    for line in result.transcript_text.splitlines():
+                        add_source(line)
+        elif result.segments:
+            for offset in range(0, len(result.segments), 2):
+                segments = result.segments[offset:offset + 3]
+                excerpt = " ".join(str(segment.get("text") or "") for segment in segments)
+                add_source(excerpt, segments[0].get("start"))
+        else:
+            for line in result.transcript_text.splitlines():
+                add_source(line)
+
+        path = result.artifacts.get("visual_context_path")
+        if path:
+            try:
+                observations = load_visual_context(path).get("observations")
+            except HTTPException:
+                observations = None
+            if isinstance(observations, list):
+                for item in observations:
+                    if not isinstance(item, dict):
+                        continue
+                    frame_id = str(item.get("frame_id") or "")
+                    if not re.fullmatch(r"[\w-]+", frame_id):
+                        continue
+                    ocr = str(item.get("ocr_text") or "")
+                    facts = item.get("key_facts")
+                    text = " ".join(str(part) for part in [
+                        ocr, *(facts if isinstance(facts, list) else []), item.get("semantic_summary") or "",
+                    ] if part)
+                    add_source(text, item.get("timestamp_seconds"), frame_id)
+
+        if not candidates:
+            return KnowledgeAskResponse(query=question, answer="这版视频的转写和画面记录里暂时没有找到能解释这段笔记的证据。")
+
+        candidates.sort(key=lambda item: -item[0])
+        sources: list[KnowledgeSourceRef] = []
+        for score, seconds, excerpt, frame_id, source_page in candidates:
+            source_page = source_page if page == 0 else page
+            if any(source.excerpt == excerpt and source.page_number == source_page and source.frame_id == frame_id for source in sources):
+                continue
+            sources.append(KnowledgeSourceRef(
+                video_id=task.video_id, title=title, relevance_score=score / candidates[0][0],
+                page_number=source_page, timestamp=format_anchor_seconds(seconds),
+                anchor_seconds=seconds, excerpt=excerpt, frame_id=frame_id,
+                evidence_kind="visual" if frame_id else "page_summary" if page == 0 else "transcript",
+            ))
+            if len(sources) == 5:
+                break
+        evidence_labels = {"visual": "画面观察", "page_summary": "分 P 摘要", "transcript": "原转写"}
+        evidence = []
+        for index, source in enumerate(sources, 1):
+            part = f" P{source.page_number}" if source.page_number else ""
+            evidence.append(f"[{index}] {evidence_labels[source.evidence_kind]}{part} {source.timestamp or ''}\n{source.excerpt}")
+        focused_question = f"笔记小节：{context.section_title}\n选中的笔记文字：{context.selection}\n问题：{question}"
+        answer, _ = chat_knowledge_llm(
+            self._settings,
+            system_prompt=(
+                KNOWLEDGE_QA_SYSTEM_PROMPT
+                + "直接补足读者卡住的一步。选中的笔记只用于理解问题，事实以所列来源为准。分 P 摘要只供归纳，不能当作讲师原话。引用证据时用 [1] 这样的编号。"
+            ),
+            user_prompt=_build_knowledge_user_prompt(focused_question, evidence, _normalize_history(history)),
+            max_tokens=KNOWLEDGE_QA_MAX_TOKENS,
+            temperature=0.28,
+        )
+        return KnowledgeAskResponse(query=question, answer=answer.strip(), sources=sources)
 
     def ask_stream(
         self,

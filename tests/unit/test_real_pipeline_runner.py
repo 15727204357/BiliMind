@@ -1606,3 +1606,57 @@ def test_visual_note_rejects_image_gallery_model_output(tmp_path: Path, monkeypa
     assert note.startswith("# 文本主体")
     assert "![图](visual://f0001)" in note
     assert "> 图片只补充说明这段文字。" in note
+
+
+def test_long_knowledge_note_uses_all_sections_and_falls_back_per_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    runner = RealPipelineRunner(PipelineSettings(
+        tasks_dir=tmp_path, llm_base_url="https://example.test/v1", llm_model="test",
+        summary_full_context_max_chars=800, summary_chunk_concurrency=1,
+    ))
+    sections = ("起因", "操作", "适用边界")
+    segments = [
+        {"start": 30 * i, "end": 30 * i + 20, "text": heading + "说明" * 200}
+        for i, heading in enumerate(sections)
+    ]
+
+    def write_note(*, base_url, payload, usage_stage):
+        context = payload["messages"][-2]["content"]
+        actual = [section for section in sections if section + "说明" in context]
+        assert len(actual) == 1
+        if actual[0] == "操作":
+            raise VideoSumError("temporary failure")
+        return {"knowledgeNoteMarkdown": f"{actual[0]}的解释", "llm_total_tokens": 3}
+
+    monkeypatch.setattr(runner, "_request_llm_json_with_retries", write_note)
+    note = runner._generate_knowledge_note_with_llm(
+        "\n".join(item["text"] for item in segments),
+        segments,
+        "教程",
+        {"chapters": [{"title": title, "start": 30 * i} for i, title in enumerate(sections)]},
+    )
+    body = note["knowledgeNoteMarkdown"]
+    assert body.index("## 起因") < body.index("## 操作") < body.index("## 适用边界")
+    assert "以下为原转写" in body and "操作说明" in body
+    assert "适用边界的解释" in body
+    assert note["llm_total_tokens"] == 6
+
+
+def test_visual_note_keeps_body_and_places_frames_in_their_sections(tmp_path: Path) -> None:
+    runner = RealPipelineRunner(PipelineSettings(tasks_dir=tmp_path))
+    base = "# 教程\n\n## 概念\n\n概念正文\n\n```md\n## 伪标题\n```\n\n## 实践\n\n保留限制条件"
+    inserts = {
+        "insertions": [
+            {"anchor_heading": "实践", "markdown_image": "visual://practice"},
+            {"anchor_heading": "伪标题", "markdown_image": "visual://unmatched"},
+            {"anchor_heading": "概念", "markdown_image": "visual://concept"},
+        ],
+    }
+    note = runner._compose_visual_enhanced_note(
+        title="教程", result=TaskResult(knowledge_note_markdown=base),
+        observations=[], insert_plan=inserts, mode="frame_insert",
+    )
+    assert note.index("visual://concept") < note.index("## 实践")
+    assert note.index("保留限制条件") < note.index("visual://practice")
+    assert "\n```md\n## 伪标题\n```" in note
+    assert "visual://unmatched" not in note
+    assert len(inserts["insertions"]) == 2

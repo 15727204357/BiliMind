@@ -149,6 +149,8 @@ class MindMapNode(BaseModel):
     label: str
     type: str
     summary: str = ""
+    relation: str | None = None
+    note_section_title: str | None = None
     children: list["MindMapNode"] = Field(default_factory=list)
     time_anchor: float | None = None
     source_chapter_titles: list[str] = Field(default_factory=list)

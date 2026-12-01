@@ -6,10 +6,12 @@ import re
 from pathlib import Path
 import shutil
 from typing import Literal
+from urllib.parse import quote, unquote
 
 from fastapi import HTTPException
 
 from video_sum_core.models.tasks import TaskStatus
+from video_sum_core.utils import extract_bilibili_page
 from video_sum_core.markdown_exports import build_export_filename, build_task_markdown_export
 from video_sum_infra.config import ServiceSettings
 
@@ -23,6 +25,7 @@ def export_task_markdown(
     task_id: str,
     *,
     target: Literal["markdown", "obsidian"] = "obsidian",
+    note_view: Literal["auto", "text", "visual"] = "auto",
     include_transcript: bool = False,
     output_dir: str | None = None,
     persist_artifact: bool = True,
@@ -38,7 +41,9 @@ def export_task_markdown(
         raise HTTPException(status_code=400, detail="仅已完成且有结果的任务可以导出 Markdown。")
 
     result = record.result
-    if not result.knowledge_note_markdown.strip():
+    has_text_content = bool(result.knowledge_note_markdown.strip())
+    has_legacy_preview = note_view == "text" and bool(result.overview or result.key_points or result.timeline)
+    if not (has_text_content or has_legacy_preview or note_view == "visual"):
         raise HTTPException(status_code=400, detail="当前任务缺少知识笔记，暂时无法导出 Markdown。")
 
     output_dir_raw = str(output_dir or current_settings.output_dir or "").strip()
@@ -66,20 +71,26 @@ def export_task_markdown(
         or result.artifacts.get("visual_enhanced_note_path")
         or result.artifacts.get("visual_note_path")
     )
-    enhanced_note_markdown, _visual_asset_paths = _prepare_visual_note_for_export(
-        enhanced_note_path,
-        export_directory,
-        export_path.name,
-    )
-    if enhanced_note_markdown.strip() and result.visual_note_status in {"ready", "partial"}:
-        note_markdown = enhanced_note_markdown
+    if note_view == "visual" or (note_view == "auto" and result.visual_note_status in {"ready", "partial"}):
+        enhanced_note_markdown, _visual_asset_paths = _prepare_visual_note_for_export(
+            enhanced_note_path, export_directory, export_path.name,
+        )
+        if enhanced_note_markdown:
+            note_markdown = enhanced_note_markdown
+        elif note_view == "visual":
+            raise HTTPException(status_code=409, detail="图文笔记暂不可用，请刷新后重试。")
+    task_source = str(record.task_input.source or "")
+    video_source = str(video.source_url if video else "")
+    source_url = task_source if task_source.startswith(("https://", "http://")) else video_source or task_source
+    page = record.page_number if record.page_number is not None else extract_bilibili_page(source_url)
     markdown = build_task_markdown_export(
         title=title,
         overview=result.overview,
         knowledge_note_markdown=note_markdown,
         key_points=result.key_points,
         timeline=result.timeline,
-        source_url=str(video.source_url if video else record.task_input.source or ""),
+        source_url=source_url,
+        page_number=page,
         platform=platform,
         video_id=record.video_id,
         canonical_id=str(video.canonical_id) if video else None,
@@ -95,16 +106,11 @@ def export_task_markdown(
     _write_markdown_export_at(export_path, markdown)
 
     artifact_key = "obsidian_note_path" if normalized_target == "obsidian" else "markdown_note_path"
-    refreshed_result = result.model_copy(
-        update={
-            "artifacts": {
-                **result.artifacts,
-                artifact_key: str(export_path),
-            }
-        }
-    )
     if persist_artifact:
-        repository.save_result(task_id, refreshed_result)
+        repository.update_result(
+            task_id,
+            lambda current: current.model_copy(update={"artifacts": {**current.artifacts, artifact_key: str(export_path)}}),
+        )
     return TaskMarkdownExportResponse(
         task_id=task_id,
         target_format=normalized_target,
@@ -217,13 +223,13 @@ def _prepare_visual_note_for_export(
         destination = assets_dir / source.name
         shutil.copy2(source, destination)
         copied_paths.append(destination)
-        relative_target = f"{assets_dir.name}/{destination.name}"
+        relative_target = quote(f"{assets_dir.name}/{destination.name}", safe="/")
         return f"![{alt_text}]({relative_target})"
 
     def replace_visual_image(match: re.Match[str]) -> str:
         alt_text = match.group(1)
         frame_ref = Path(match.group(2).strip())
-        source = _resolve_visual_note_frame_path(visual_dir, frame_ref.name)
+        source = _resolve_visual_note_frame_path(visual_dir, unquote(frame_ref.name))
         replaced = copy_frame(source, alt_text) if source is not None else None
         return replaced or match.group(0)
 
@@ -232,7 +238,7 @@ def _prepare_visual_note_for_export(
         raw_target = match.group(2).strip()
         if not raw_target or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", raw_target):
             return match.group(0)
-        source = (note_path.parent / raw_target).resolve()
+        source = (note_path.parent / unquote(raw_target)).resolve()
         replaced = copy_frame(source, alt_text)
         return replaced or match.group(0)
 

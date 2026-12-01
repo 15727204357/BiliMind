@@ -4,15 +4,17 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 
 import { normalizeRenderableMarkdown } from "../utils";
+import { noteHeadingAnchors, type NoteSection } from "../noteSections";
 
 type MarkdownContentProps = {
   className?: string;
   compact?: boolean;
   content: string;
   imageResolver?: (src: string) => string;
+  sections?: NoteSection[];
 };
 
-export function MarkdownContent({ className = "", compact = false, content, imageResolver }: MarkdownContentProps) {
+export function MarkdownContent({ className = "", compact = false, content, imageResolver, sections }: MarkdownContentProps) {
   const markdown = normalizeRenderableMarkdown(content).trim();
   if (!markdown) {
     return null;
@@ -24,7 +26,7 @@ export function MarkdownContent({ className = "", compact = false, content, imag
     <div className={rootClassName}>
       <ReactMarkdown
         rehypePlugins={[[rehypeKatex, { output: "html", strict: "ignore", throwOnError: false }]]}
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={sections ? [remarkGfm, remarkMath, [noteHeadingAnchors, sections]] : [remarkGfm, remarkMath]}
         urlTransform={(url, key, node) => {
           if (key === "src" && node.tagName === "img" && imageResolver) {
             const resolvedUrl = imageResolver(String(url));

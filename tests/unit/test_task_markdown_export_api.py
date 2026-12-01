@@ -1,9 +1,11 @@
 import sqlite3
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 from fastapi import HTTPException
+from markdown_it import MarkdownIt
 
 from video_sum_core.markdown_exports import build_export_filename
 from video_sum_core.models.tasks import InputType, TaskInput, TaskResult, TaskStatus
@@ -168,7 +170,11 @@ def test_export_task_markdown_copies_visual_assets_with_relative_links(tmp_path:
     assert "这个概念需要对照画面理解。" in content
     assert "画面说明被整合进正文。" in content
     assert "## 视觉证据" not in content
-    assert f"]({export_path.stem}.assets/f0001.jpg)" in content
+    images = [
+        child.attrGet("src") for token in MarkdownIt("commonmark").parse(content)
+        for child in (token.children or []) if child.type == "image"
+    ]
+    assert [unquote(image) for image in images] == [f"{export_path.stem}.assets/f0001.jpg"]
     assert (export_path.parent / f"{export_path.stem}.assets" / "f0001.jpg").read_bytes() == b"fake-jpeg"
     assert "visual_evidence" not in content
 
@@ -211,7 +217,11 @@ def test_export_task_markdown_copies_visual_asset_by_frame_index(tmp_path: Path)
     export_path = Path(response.path)
     content = export_path.read_text(encoding="utf-8")
 
-    assert f"]({export_path.stem}.assets/frame-a.webp)" in content
+    images = [
+        child.attrGet("src") for token in MarkdownIt("commonmark").parse(content)
+        for child in (token.children or []) if child.type == "image"
+    ]
+    assert [unquote(image) for image in images] == [f"{export_path.stem}.assets/frame-a.webp"]
     assert (export_path.parent / f"{export_path.stem}.assets" / "frame-a.webp").read_bytes() == b"fake-webp"
 
 
@@ -320,3 +330,22 @@ def test_export_task_transcript_rejects_task_without_transcript(tmp_path: Path) 
 
     with pytest.raises(HTTPException, match="转写全文"):
         export_task_transcript(repository, settings, task_id)
+
+
+def test_export_current_reading_variant_and_keep_chapter_link(tmp_path: Path) -> None:
+    repository = create_repository()
+    task_id = create_completed_task(repository)
+    task = repository.get_task(task_id)
+    visual_path = tmp_path / "visual.md"
+    visual_path.write_text("## 配置截图\n\n图文版。", encoding="utf-8")
+    repository.save_result(task_id, task.result.model_copy(update={
+        "knowledge_note_markdown": "## 原始正文\n\n使用 `--port` 参数。",
+        "visual_enhanced_note_artifact_path": str(visual_path),
+        "visual_note_status": "ready",
+    }))
+    settings = ServiceSettings(output_dir=str(tmp_path / "vault"))
+    text = Path(export_task_markdown(repository, settings, task_id, note_view="text").path).read_text()
+    visual = Path(export_task_markdown(repository, settings, task_id, note_view="visual").path).read_text()
+    assert "## 原始正文" in text and "`--port`" in text and "图文版" not in text
+    assert "## 配置截图" in visual and "图文版" in visual and "原始正文" not in visual
+    assert "[00:12](<https://www.bilibili.com/video/BV1test?t=12>)" in text

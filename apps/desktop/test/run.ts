@@ -13,3 +13,5 @@ import "./collection-view-model.test.ts";
 import "./video-context-menu.test.ts";
 import "./collection-settings.test.ts";
 import "./storage-migration.test.ts";
+
+import "./note-sections.test.ts";

@@ -1,13 +1,14 @@
 import "@xyflow/react/dist/style.css";
 import { Controls, Handle, Position, ReactFlow, type Edge, type Node as FlowNode, type NodeProps } from "@xyflow/react";
 import { toBlob } from "html-to-image";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type SVGProps } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type SVGProps } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { progressEventClass, stageLabel, taskStatusClass } from "../appModel";
 import { api } from "../api";
 import { CookieHelpDialog } from "../components/CookieHelpDialog";
 import { MarkdownContent } from "../components/MarkdownContent";
+import { KnowledgeNoteReader, type NoteJump } from "../components/KnowledgeNoteReader";
 import { MultiPageSelectDialog } from "../components/MultiPageSelectDialog";
 import { FloatingNoticeStack } from "../components/FloatingNoticeStack";
 import {
@@ -32,7 +33,8 @@ import {
   type TokenUsageMetrics,
 } from "../detailModel";
 import type { LlmUsageRecord, MindMapNode, TaskDetail, TaskEvent, TaskMarkdownExportResponse, TaskMindMapResponse, TaskResult, TaskStatus, TaskSummary, TaskVisualEvidenceResponse, VideoAssetDetail, VideoPageBatchOption, VideoTaskBatchResponse, VisualEvidenceFrame, VisualEvidenceObservation } from "../types";
-import { formatDateTime, formatDuration, formatTaskDuration, formatTokenCount, sanitizeMindMapLabel, summarizeEvents, taskStatusLabel } from "../utils";
+import { findUniqueNoteSection, getNoteSections } from "../noteSections";
+import { formatDateTime, formatDuration, formatTaskDuration, formatTokenCount, normalizeRenderableMarkdown, sanitizeMindMapLabel, summarizeEvents, taskStatusLabel } from "../utils";
 import { buildPlayerEmbedDescriptor, withPlayerSeek } from "../videoPlayer";
 
 type TaskContext = {
@@ -520,6 +522,8 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
   const [visualEvidence, setVisualEvidence] = useState<Record<string, TaskVisualEvidenceResponse>>({});
   const [visualEvidenceLoading, setVisualEvidenceLoading] = useState<Record<string, boolean>>({});
   const [knowledgeNoteViewMode, setKnowledgeNoteViewMode] = useState<KnowledgeNoteViewMode>(() => loadKnowledgeNoteViewMode());
+  const [noteJump, setNoteJump] = useState<NoteJump | null>(null);
+  const consumeNoteJump = useCallback((jump: NoteJump) => setNoteJump((current) => current === jump ? null : current), []);
   const [knowledgeNoteModeMenuOpen, setKnowledgeNoteModeMenuOpen] = useState(false);
   const [isExportingKnowledgeCard, setIsExportingKnowledgeCard] = useState(false);
   const [isExportingKnowledgeNote, setIsExportingKnowledgeNote] = useState(false);
@@ -1319,17 +1323,23 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
   const selectedVisualEvidence = selectedTaskId ? visualEvidence[selectedTaskId] ?? null : null;
   const selectedVisualEvidenceStatus = selectedVisualEvidence?.status || selectedTaskDetail?.result?.visual_note_status || "idle";
   const selectedEnhancedNoteMarkdown = selectedVisualEvidence?.enhanced_note_markdown || selectedVisualEvidence?.visual_note_markdown || "";
-  const hasEnhancedKnowledgeNote = Boolean(selectedEnhancedNoteMarkdown.trim());
+  const hasEnhancedKnowledgeNote = Boolean(selectedEnhancedNoteMarkdown.trim())
+    && selectedEnhancedNoteMarkdown.trim() !== selectedKnowledgeNoteMarkdown.trim();
   const effectiveKnowledgeNoteViewMode: KnowledgeNoteViewMode = knowledgeNoteViewMode === "visual" && hasEnhancedKnowledgeNote ? "visual" : "text";
 
-  useEffect(() => {
-    if (!hasEnhancedKnowledgeNote && knowledgeNoteViewMode === "visual") {
-      setKnowledgeNoteViewMode("text");
-    }
-  }, [hasEnhancedKnowledgeNote, knowledgeNoteViewMode]);
   const displayedKnowledgeNoteMarkdown = effectiveKnowledgeNoteViewMode === "visual"
     ? selectedEnhancedNoteMarkdown
     : selectedKnowledgeNoteMarkdown;
+  const plainNoteSections = useMemo(
+    () => getNoteSections(normalizeRenderableMarkdown(selectedKnowledgeNoteMarkdown).trim()),
+    [selectedKnowledgeNoteMarkdown],
+  );
+  const visualNoteSections = useMemo(
+    () => getNoteSections(normalizeRenderableMarkdown(selectedEnhancedNoteMarkdown).trim()),
+    [selectedEnhancedNoteMarkdown],
+  );
+  const displayedNoteSections = effectiveKnowledgeNoteViewMode === "visual" ? visualNoteSections : plainNoteSections;
+  const notePositionKey = `bilimind.note-position:${videoId}:${selectedPageNumber ?? "all"}:${selectedTaskId}:${effectiveKnowledgeNoteViewMode}`;
   const knowledgeNoteModeLabel = effectiveKnowledgeNoteViewMode === "visual" ? "图文" : "纯文本";
   const visualKnowledgeNoteUnavailableText = selectedVisualEvidenceStatus === "generating"
     ? "图文笔记生成中，完成后可选"
@@ -1519,6 +1529,26 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
     setSelectedMindMapNodeId((current) => (current && findMindMapNodeById(readyMindMapRoot, current) ? current : null));
   }, [readyMindMapRoot]);
 
+  function findNoteTarget(title: string) {
+    const section = findUniqueNoteSection(displayedNoteSections, title);
+    if (section) return { id: section.id, mode: effectiveKnowledgeNoteViewMode };
+    const plainSection = findUniqueNoteSection(plainNoteSections, title);
+    return plainSection ? { id: plainSection.id, mode: "text" as const } : undefined;
+  }
+
+  const mindMapNoteTarget = selectedMindMapNode
+    ? [selectedMindMapNode.note_section_title, selectedMindMapNode.label, ...selectedMindMapNode.source_chapter_titles]
+      .filter((title): title is string => Boolean(title))
+      .map(findNoteTarget)
+      .find((target) => target !== undefined)
+    : undefined;
+
+  function openNoteSection(target: { id: string; mode: KnowledgeNoteViewMode }) {
+    setKnowledgeNoteViewMode(target.mode);
+    setNoteJump({ id: target.id });
+    setActiveTab("summary");
+  }
+
   function handleSeekToChapter(seconds: number | null) {
     if (seconds == null) {
       return;
@@ -1555,13 +1585,21 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
     });
   }
 
-  function handleConfirmJump() {
-    if (!jumpConfirmPopover) return;
-    setSelectedPageNumber(jumpConfirmPopover.pageNumber);
+  function openPartSummary(pageNumber: number) {
+    const page = availablePages.find((item) => item.page === pageNumber);
+    if (!page) {
+      setStatus(`没有找到 P${pageNumber} 对应的分 P。`);
+      return;
+    }
+    setSelectedPageNumber(pageNumber);
     setActiveTab("knowledge");
     setPageMenuOpen(false);
     setJumpConfirmPopover(null);
-    setStatus(`已跳转到 P${jumpConfirmPopover.pageNumber}「${jumpConfirmPopover.title}」`);
+    setStatus(`已跳转到 P${pageNumber}「${page.title}」`);
+  }
+
+  function handleConfirmJump() {
+    if (jumpConfirmPopover) openPartSummary(jumpConfirmPopover.pageNumber);
   }
 
   function handleCancelJump() {
@@ -1755,7 +1793,7 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
     setStatus(target === "obsidian" ? "正在导出 Obsidian 笔记..." : "正在导出 Markdown 笔记...");
     try {
       if (!window.desktop?.dialog) {
-        await api.downloadTaskMarkdown(selectedTaskId, target, includeTranscriptInNoteExport);
+        await api.downloadTaskMarkdown(selectedTaskId, target, includeTranscriptInNoteExport, effectiveKnowledgeNoteViewMode);
         setStatus("已下载笔记；带图片的笔记会打包为 ZIP。");
         return;
       }
@@ -1766,6 +1804,7 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
       }
       const response = await api.exportTaskMarkdown(selectedTaskId, {
         target,
+        note_view: effectiveKnowledgeNoteViewMode,
         include_transcript: includeTranscriptInNoteExport,
         output_dir: pickedDirectory || undefined,
       });
@@ -2733,15 +2772,19 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
                               </button>
                               <div className="detail-chapter-group-content">
                                 <div className="detail-chapter-group-body">
-                                  {group.items.map((card, index) => (
-                                    <KnowledgeCardBlock
-                                      card={card}
-                                      index={index}
-                                      key={card.id}
-                                      onJumpToPage={isAggregateSummaryView ? handleJumpToPageSummary : undefined}
-                                      onSeekToTimestamp={!isAggregateSummaryView && hasSeekablePlayer ? handleSeekToChapter : undefined}
-                                    />
-                                  ))}
+                                  {group.items.map((card, index) => {
+                                    const target = findNoteTarget(card.sourceTitle ?? card.title);
+                                    return (
+                                      <KnowledgeCardBlock
+                                        card={card}
+                                        index={index}
+                                        key={card.id}
+                                        onReadSection={target ? () => openNoteSection(target) : undefined}
+                                        onJumpToPage={isAggregateSummaryView ? handleJumpToPageSummary : undefined}
+                                        onSeekToTimestamp={!isAggregateSummaryView && hasSeekablePlayer ? handleSeekToChapter : undefined}
+                                      />
+                                    );
+                                  })}
                                 </div>
                               </div>
                             </div>
@@ -2761,10 +2804,10 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
               ) : (
                 <section className="detail-tab-panel">
                   <section className="detail-content-section">
-                    <div className="detail-section-heading">
-                      <h3 className="detail-section-label">Knowledge Note</h3>
+                    <div className="detail-section-heading detail-note-toolbar">
+                      <h3 className="detail-section-label">知识笔记</h3>
                       <div className="detail-section-heading-actions">
-                        <span className="detail-section-meta">完整学习视图 · {knowledgeNoteModeLabel}</span>
+                        <span className="detail-section-meta">{knowledgeNoteModeLabel}</span>
                         <div className="detail-section-menu" ref={knowledgeNoteModeMenuRef}>
                           <button
                             className={`detail-section-icon-button detail-section-menu-trigger ${knowledgeNoteModeMenuOpen ? "is-open" : ""}`}
@@ -2887,15 +2930,21 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
                         ) : null}
                       </div>
                     </div>
-                    <h4 className="detail-section-title">知识笔记</h4>
                     {!window.desktop?.dialog ? (
                       <p className="detail-section-body">笔记会下载到当前浏览器所在的电脑；带图片时自动打包为 ZIP。</p>
                     ) : null}
-                    {displayedKnowledgeNoteMarkdown ? (
-                      <MarkdownContent
-                        className="detail-note-markdown"
+                    {displayedKnowledgeNoteMarkdown && selectedTaskId ? (
+                      <KnowledgeNoteReader
+                        key={`${videoId}:${selectedPageNumber}:${selectedTaskId}`}
                         content={displayedKnowledgeNoteMarkdown}
+                        taskId={selectedTaskId}
+                        onSeek={!isAggregateSummaryView && hasSeekablePlayer ? handleSeekToChapter : undefined}
+                        onOpenPart={isAggregateSummaryView ? openPartSummary : undefined}
                         imageResolver={(src) => resolveVisualNoteImageSrc(selectedTaskId, src)}
+                        sections={displayedNoteSections}
+                        positionKey={notePositionKey}
+                        jump={noteJump}
+                        onJumpConsumed={consumeNoteJump}
                       />
                     ) : (
                       <p className="detail-section-body">当前任务还没有生成知识笔记。</p>
@@ -3014,6 +3063,18 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
                                 </button>
                               ) : null}
                             </div>
+                            {selectedMindMapNode.relation || mindMapNoteTarget ? (
+                              <div className="detail-mindmap-inspector-tags">
+                                {selectedMindMapNode.relation ? (
+                                  <span className="detail-mindmap-inspector-tag">{selectedMindMapNode.relation}</span>
+                                ) : null}
+                                {mindMapNoteTarget ? (
+                                  <button className="detail-mindmap-inspector-tag is-action" type="button" onClick={() => openNoteSection(mindMapNoteTarget)}>
+                                    读这节
+                                  </button>
+                                ) : null}
+                              </div>
+                            ) : null}
                             {selectedMindMapNode.summary ? (
                               <MarkdownContent className="detail-mindmap-summary-markdown" compact content={selectedMindMapNode.summary} />
                             ) : null}
@@ -3166,9 +3227,11 @@ function KnowledgeCardBlock({
   index,
   onJumpToPage,
   onSeekToTimestamp,
+  onReadSection,
 }: {
   card: KnowledgeCard;
   index: number;
+  onReadSection?: () => void;
   onJumpToPage?: (event: React.MouseEvent, pageNumber: number | null) => void;
   onSeekToTimestamp?: (seconds: number | null) => void;
 }) {
@@ -3189,7 +3252,7 @@ function KnowledgeCardBlock({
           <h4>{card.title}</h4>
           <MarkdownContent className="detail-card-markdown" compact content={card.content} />
         </div>
-        {isActionable ? (
+        {isActionable && !onReadSection ? (
           <div className="detail-card-link">
             {canJumpToPage ? "查看分 P 总结" : "定位片段"}
             <IconArrowRight className="detail-inline-icon" />
@@ -3197,6 +3260,23 @@ function KnowledgeCardBlock({
         ) : null}
       </div>
     );
+
+    if (onReadSection) {
+      return (
+        <article className="detail-chapter-node">
+          {chapterCardBody}
+          <div className="detail-chapter-reading-actions">
+            <button type="button" onClick={onReadSection}>读这节</button>
+            {canJumpToPage ? (
+              <button type="button" data-jump-anchor onClick={(event) => onJumpToPage!(event, card.pageNumber ?? null)}>查看分 P 总结</button>
+            ) : null}
+            {canSeek ? (
+              <button type="button" onClick={() => onSeekToTimestamp!(card.timestampSeconds ?? null)}>看原片</button>
+            ) : null}
+          </div>
+        </article>
+      );
+    }
 
     if (isActionable) {
       return (
@@ -3622,6 +3702,9 @@ function buildMindMapFlow(
         targetHandle: item.branch === "left" ? "target-right" : "target-left",
         type: "simplebezier",
         animated: false,
+        label: !muted ? item.node.relation ?? undefined : undefined,
+        labelStyle: { fill: item.accent.ink, fontSize: 11 },
+        labelBgStyle: { fill: "var(--detail-surface, var(--canvas, white))", fillOpacity: 0.92 },
         className: `detail-mindmap-edge${muted ? " is-muted" : ""}`,
         style: {
           stroke: item.accent.stroke,

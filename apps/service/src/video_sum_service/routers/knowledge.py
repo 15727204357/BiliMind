@@ -278,6 +278,9 @@ def search_knowledge(body: KnowledgeSearchRequest, request: Request) -> Knowledg
 def ask_knowledge(body: KnowledgeAskRequest, request: Request) -> KnowledgeAskResponse:
     _require_knowledge_runtime()
     _tag_service, _index_service, rag_service = _get_services(request)
+    note_context = getattr(body, "note_context", None)
+    if note_context is not None:
+        return rag_service.ask_from_note(body.query, note_context, getattr(body, "history", []))
     return rag_service.ask(
         body.query,
         context_limit=body.context_limit,

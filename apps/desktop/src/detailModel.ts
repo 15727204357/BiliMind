@@ -61,6 +61,7 @@ export type KnowledgeCard = {
   kind: KnowledgeCardKind;
   eyebrow: string;
   title: string;
+  sourceTitle?: string;
   content: string;
   meta?: string;
   timestampSeconds?: number | null;
@@ -253,6 +254,7 @@ export function buildKnowledgeCards(result?: TaskResult | null, options: Knowled
         kind: "chapter",
         eyebrow: "Chapter",
         title,
+        sourceTitle: String(item.title || "").trim() || undefined,
         content: content || "当前章节暂未生成摘要。",
         timestampSeconds: options.chapterAnchor === "page" ? null : anchorNumber,
         pageNumber,
@@ -377,6 +379,7 @@ function buildChapterCardFromTimelineItem(
     kind: "chapter",
     eyebrow: "Chapter",
     title: title || "章节",
+    sourceTitle: String(item.title || "").trim() || undefined,
     content: content || "当前章节暂未生成摘要。",
     timestampSeconds: options.chapterAnchor === "page" ? null : anchorNumber,
     pageNumber,

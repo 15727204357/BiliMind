@@ -350,3 +350,18 @@ run("returns null when a ready mind map exists", () => {
 
   assert.equal(state, null);
 });
+
+run("chapter cards retain the source title for note navigation", () => {
+  const title = "为什么缓存会随着批量大小和上下文长度一起增长，以及如何定位显存瓶颈";
+  const entry = { title, start: 25, summary: "推导缓存占用" };
+  const result = createTaskResult({
+    timeline: [entry],
+    chapter_groups: [{ title: "排查", summary: "", children: [entry] }],
+  });
+  const cards = buildKnowledgeCards(result);
+  const card = cards.find((item) => item.kind === "chapter");
+  assert.ok(card);
+  assert.notEqual(card.title, title);
+  assert.equal(card.sourceTitle, title);
+  assert.equal(buildChapterGroups(cards, result)[0].items[0].sourceTitle, title);
+});

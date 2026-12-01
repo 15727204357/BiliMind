@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from bisect import bisect_right
 import hashlib
 import glob
 import json
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import Callable, NoReturn
 
 import httpx
+from markdown_it import MarkdownIt
 from video_sum_infra.config import (
     DEFAULT_KNOWLEDGE_NOTE_SYSTEM_PROMPT,
     DEFAULT_KNOWLEDGE_NOTE_USER_PROMPT_TEMPLATE,
@@ -3426,6 +3428,12 @@ P 数索引：
         base_url = (self._settings.llm_base_url or "").rstrip("/")
         if not base_url or not self._settings.llm_model:
             raise LLMConfigurationError("LLM 配置不完整，请检查 Base URL 和模型名。")
+        context_limit = max(800, int(self._settings.summary_full_context_max_chars or 18000))
+        chapters = [chapter for chapter in (summary.get("chapters") or []) if isinstance(chapter, dict)]
+        if source_kind != "aggregate_series" and not full_context and len(transcript) > context_limit and chapters and segments:
+            sectioned_note = self._generate_sectioned_knowledge_note(base_url, title, summary, chapters, segments)
+            if sectioned_note is not None:
+                return sectioned_note
         if source_kind == "aggregate_series":
             transcript_excerpt = self._build_aggregate_series_excerpt(transcript)
             segments_excerpt = self._build_aggregate_series_segments_excerpt(segments)
@@ -3466,6 +3474,107 @@ P 数索引：
         result.setdefault("knowledgeNoteMarkdown", "")
         if not str(result.get("knowledgeNoteMarkdown") or "").strip():
             raise VideoSumError("LLM returned empty knowledge note markdown.")
+        return result
+
+    def _generate_sectioned_knowledge_note(
+        self,
+        base_url: str,
+        title: str,
+        summary: dict[str, object],
+        chapters: list[dict],
+        segments: list[dict[str, object]],
+    ) -> dict[str, object] | None:
+        ordered = sorted(chapters, key=lambda chapter: float(chapter.get("start") or 0))
+        starts = [float(chapter.get("start") or 0) for chapter in ordered]
+        section_lines: list[list[str]] = [[] for _ in ordered]
+        for segment in segments:
+            text = str(segment.get("text") or "").strip()
+            if not text:
+                continue
+            start = float(segment.get("start") or 0)
+            index = max(0, bisect_right(starts, start) - 1)
+            section_lines[index].append(f"[{self._format_seconds(start)}] {text}")
+
+        limit = max(2800, min(10000, int(self._settings.summary_chunk_target_chars) * 2))
+        jobs: list[tuple[int, str]] = []
+        for index, lines in enumerate(section_lines):
+            pending: list[str] = []
+            size = 0
+            for line in lines:
+                for offset in range(0, len(line), limit):
+                    part = line[offset : offset + limit]
+                    if pending and size + len(part) + 1 > limit:
+                        jobs.append((index, "\n".join(pending)))
+                        pending = []
+                        size = 0
+                    pending.append(part)
+                    size += len(part) + 1
+            if pending:
+                jobs.append((index, "\n".join(pending)))
+        if len(jobs) < 2:
+            return None
+
+        terminology = json.dumps(
+            {"overview": summary.get("overview"), "bulletPoints": summary.get("bulletPoints")},
+            ensure_ascii=False,
+        )
+        terminology = _truncate_text(terminology, 2000)
+
+        def write_section(job: tuple[int, str]) -> dict[str, object]:
+            index, context = job
+            chapter = ordered[index]
+            heading = str(chapter.get("title") or f"第 {index + 1} 节")
+            payload = self._build_llm_knowledge_note_payload(title, context, "[]", terminology)
+            messages = payload["messages"]
+            messages.append({
+                "role": "user",
+                "content": (
+                    f"本次只写「{heading}」的当前转写片段。返回 JSON 的 knowledgeNoteMarkdown 字段，"
+                    "直接从正文开始，无需标题、开场概览、结语或整篇代码围栏。"
+                    "依据给出的转写写清推理、例子、参数、成立条件和已验证结果。"
+                    "沿用全篇摘要中的术语，只写当前转写实际支持的内容。"
+                ),
+            })
+            try:
+                return self._request_llm_json_with_retries(base_url=base_url, payload=payload, usage_stage="knowledge_note")
+            except VideoSumError as exc:
+                logger.warning("knowledge note section failed chapter=%s error=%s", index + 1, exc)
+                return {}
+
+        with ThreadPoolExecutor(max_workers=max(1, int(self._settings.summary_chunk_concurrency))) as executor:
+            payloads = list(executor.map(write_section, jobs))
+
+        bodies: list[list[str]] = [[] for _ in ordered]
+        for (index, raw_text), payload in zip(jobs, payloads, strict=True):
+            body = str(payload.get("knowledgeNoteMarkdown") or "").strip()
+            if body:
+                if body not in bodies[index]:
+                    bodies[index].append(body)
+            else:
+                excerpt = "\n\n".join(f"> {line}" for line in raw_text.splitlines() if line.strip())
+                bodies[index].append(f"本段整理未完成，以下为原转写：\n\n{excerpt}")
+
+        note = [f"# {title or '知识笔记'}"]
+        overview = str(summary.get("overview") or "").strip()
+        if overview:
+            note.append(overview)
+        for index, (chapter, parts) in enumerate(zip(ordered, bodies, strict=True)):
+            heading = " ".join(str(chapter.get("title") or f"第 {index + 1} 节").splitlines())
+            body = "\n\n".join(parts) or str(chapter.get("summary") or "").strip()
+            if body:
+                note.extend([f"## {heading}", body])
+
+        result: dict[str, object] = {
+            "knowledgeNoteMarkdown": "\n\n".join(note),
+            "llm_usage_breakdown": self._llm_usage_records_from_payloads(*payloads),
+        }
+        for key in (
+            "llm_prompt_tokens", "llm_completion_tokens", "llm_total_tokens",
+            "llm_prompt_cache_hit_tokens", "llm_prompt_cache_miss_tokens", "llm_prompt_cache_creation_tokens",
+        ):
+            counts = [_safe_int(payload.get(key)) for payload in payloads]
+            if any(count is not None for count in counts):
+                result[key] = sum(count or 0 for count in counts)
         return result
 
     def build_and_export_mindmap(
@@ -4428,18 +4537,9 @@ P 数索引：
         chapters = [item for item in (result.timeline or []) if isinstance(item, dict)]
         if not chapters:
             return {}
-        best = chapters[0]
-        best_delta = float("inf")
-        for chapter in chapters:
-            try:
-                start = float(chapter.get("start") or 0)
-            except (TypeError, ValueError):
-                start = 0.0
-            delta = abs(timestamp - start)
-            if delta < best_delta:
-                best = chapter
-                best_delta = delta
-        return best
+        chapter_starts = [(start, chapter) for chapter in chapters if (start := _safe_float(chapter.get("start"))) is not None]
+        eligible = [(start, chapter) for start, chapter in chapter_starts if start <= timestamp]
+        return max(eligible, key=lambda item: item[0])[1] if eligible else chapters[0]
 
     def _compose_visual_enhanced_note(
         self,
@@ -4454,32 +4554,34 @@ P 数索引：
         base_note = str(result.knowledge_note_markdown or "").strip()
         if not base_note:
             return ""
-        if mode == "vlm_integrated" and observations and self._visual_llm_available():
+        candidates = [item for item in insert_plan.get("insertions", []) if isinstance(item, dict)]
+        headings = self._visual_note_headings(base_note)
+        if mode == "vlm_integrated" and headings and candidates and observations and self._visual_llm_available():
             try:
-                model_note = self._compose_visual_note_with_llm(
-                    title,
-                    base_note,
-                    observations,
-                    insert_plan,
-                    usage_records=usage_breakdown,
+                suggestions = self._compose_visual_note_with_llm(
+                    title, "\n".join(heading for _, heading in headings),
+                    observations, insert_plan, usage_records=usage_breakdown,
                 )
-                if self._visual_note_preserves_text_subject(model_note):
-                    return model_note
-                logger.warning("visual enhanced note llm composition rejected because text subject was not preserved")
+                for item in candidates:
+                    suggested = suggestions.get(str(item.get("frame_id")))
+                    if suggested:
+                        item["suggested_note_heading"] = suggested
             except Exception as exc:
-                logger.warning("visual enhanced note llm composition failed error=%s", exc)
-        return self._compose_visual_note_locally(base_note, insert_plan)
+                logger.warning("visual note placement failed error=%s", exc)
+        return self._compose_visual_note_locally(base_note, insert_plan, headings)
 
-    def _visual_note_preserves_text_subject(self, markdown: str) -> bool:
-        text = str(markdown or "").strip()
-        if "visual://" not in text:
-            return False
-        image_count = len(re.findall(r"!\[[^\]]*\]\(visual://[^)]+\)", text))
-        if image_count <= 0:
-            return False
-        text_without_images = re.sub(r"!\[[^\]]*\]\(visual://[^)]+\)", "", text)
-        text_chars = len(re.sub(r"\s+", "", text_without_images))
-        return text_chars >= max(180, image_count * 80)
+    @staticmethod
+    def _visual_note_headings(markdown: str) -> list[tuple[int, str]]:
+        tokens = MarkdownIt("commonmark").parse(markdown)
+        headings = []
+        for index, token in enumerate(tokens):
+            if token.type != "heading_open" or token.level != 0 or token.map is None:
+                continue
+            heading = tokens[index + 1]
+            label = "".join(child.content for child in (heading.children or []) if child.type in {"text", "code_inline"})
+            if label.strip():
+                headings.append((token.map[0], label.strip()))
+        return headings
 
     def _compose_visual_note_with_llm(
         self,
@@ -4488,13 +4590,14 @@ P 数索引：
         observations: list[dict[str, object]],
         insert_plan: dict[str, object] | None = None,
         usage_records: list[dict[str, object]] | None = None,
-    ) -> str:
+    ) -> dict[str, str]:
         provider, base_url, model, api_key = self._visual_llm_config()
         is_anthropic = provider == "anthropic"
-        system_prompt = self._settings.visual_note_system_prompt.strip() or (
-            "你是一名擅长将截图与文字深度整合的中文技术编辑。只输出 Markdown 正文。"
-            "输出必须是段落→图片→段落的交替结构，只选最重要的 3-6 张图。"
-            "绝对禁止图片堆积在末尾，禁止使用「画面呈现」「该画面」「上图」等流水账句式。"
+        system_prompt = self._settings.visual_note_system_prompt.strip() or "你是一名中文技术编辑，擅长为知识笔记匹配图解。"
+        system_prompt += (
+            "\n本次只负责匹配截图与现有小节，正文由应用保留。"
+            "输出 JSON 对象，键为提供的 frame_id，值为最相关的小节标题原文。"
+            "只有能具体解释该节内容的画面才参与匹配。上述输出约定优先于后续模板的格式要求。"
         )
         payload_observations = []
         for item in observations:
@@ -4506,12 +4609,6 @@ P 数索引：
             should_insert = item.get("should_insert")
             if should_insert is not None and not should_insert:
                 continue
-            try:
-                importance = float(item.get("importance") if item.get("importance") is not None else 3)
-            except (TypeError, ValueError):
-                importance = 3
-            if importance < 2.5:
-                continue
             payload_observations.append(
                 {
                     **{key: value for key, value in item.items() if not str(key).startswith("_")},
@@ -4519,11 +4616,7 @@ P 数索引：
                 }
             )
         user_template = self._settings.visual_note_user_prompt_template.strip() or (
-            "请以画面客观信息为参考重新整合知识笔记，图片链接使用 observations 中的 markdown_image。\n"
-            "核心规则：输出必须是 段落1→图1→段落2→图2 交替模式，只选 3-6 张最重要的图，禁止图片堆在末尾。\n"
-            "要求：以知识点为叙事主线；精简合并重复内容；禁止「画面呈现」「该画面」「上图」等句式；"
-            "图片插入后用 1-2 句自然过渡；key_facts/semantic_summary 转化为自己的语言。\n"
-            "标题：{title}\n原始知识笔记：\n{knowledge_note_markdown}\n视觉解析 JSON：\n{visual_observations_json}"
+            "视频标题：{title}\n可选小节标题：\n{knowledge_note_markdown}\n视觉观察：\n{visual_observations_json}"
         )
         if insert_plan:
             insertions_by_id = {
@@ -4535,16 +4628,16 @@ P 数索引：
                 plan_item = insertions_by_id.get(str(item.get("frame_id") or ""))
                 if plan_item:
                     item["insert_plan"] = plan_item
-        visual_observations_json = json.dumps(payload_observations, ensure_ascii=False, indent=2)
-        # Truncate large inputs to keep compose prompt under reasonable token limits.
-        # Long knowledge notes and many observations cause timeouts on reasoning models.
-        truncated_note = _truncate_text(knowledge_note_markdown, 8000)
-        truncated_obs = _truncate_text(visual_observations_json, 12000)
+        if not payload_observations:
+            return {}
+        visual_observations_json = json.dumps(payload_observations, ensure_ascii=False)
+        heading_list = _truncate_text(knowledge_note_markdown, 8000)
+        observation_context = _truncate_text(visual_observations_json, 12000)
         try:
             user_prompt = user_template.format(
                 title=title,
-                knowledge_note_markdown=truncated_note,
-                visual_observations_json=truncated_obs,
+                knowledge_note_markdown=heading_list,
+                visual_observations_json=observation_context,
             )
         except (KeyError, IndexError, ValueError) as exc:
             logger.warning("visual note prompt template format failed error=%s", exc)
@@ -4560,9 +4653,9 @@ P 数索引：
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "temperature": 0.5,
-            "max_tokens": 65536,
-            "enable_thinking": True,
+            "temperature": 0.2,
+            "max_tokens": 2048,
+            "enable_thinking": False,
         }
         if is_anthropic:
             headers = {"x-api-key": api_key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
@@ -4580,7 +4673,6 @@ P 数索引：
             )
             request_url = f"{base_url}/chat/completions"
             request_payload = openai_payload
-        # Compose step processes the full knowledge note + all observations — can take a while.
         compose_timeout = max(60, int(self._settings.visual_evidence_timeout_seconds or 300))
         with httpx.Client(timeout=compose_timeout, follow_redirects=True) as client:
             response = client.post(request_url, headers=headers, json=request_payload)
@@ -4597,41 +4689,66 @@ P 数索引：
         content = extract_llm_message_content(body)
         if not content:
             raise VideoSumError("图文笔记模型返回空内容。")
-        return content
+        parsed = self._parse_llm_json_content(content)
+        return {key: value for key, value in parsed.items() if isinstance(value, str)}
 
-    def _compose_visual_note_locally(self, knowledge_note_markdown: str, insert_plan: dict[str, object]) -> str:
-        insertions = [item for item in insert_plan.get("insertions", []) if isinstance(item, dict)]
-        if not insertions:
-            return knowledge_note_markdown
+    def _compose_visual_note_locally(
+        self,
+        knowledge_note_markdown: str,
+        insert_plan: dict[str, object],
+        headings: list[tuple[int, str]],
+    ) -> str:
+        def heading_key(text: str) -> str:
+            return "".join(character for character in text.casefold() if character.isalnum())
+
+        def match_heading(phrase: object) -> int | None:
+            key = heading_key(str(phrase or ""))
+            if not key:
+                return None
+            matches = [index for index, (_, label) in enumerate(headings) if heading_key(label) == key]
+            if len(matches) == 1:
+                return matches[0]
+            return None
+
+        by_section: dict[int, list[dict[str, object]]] = {}
+        seen: set[str] = set()
+        for insertion in insert_plan.get("insertions", []):
+            if not isinstance(insertion, dict):
+                continue
+            frame = str(insertion.get("markdown_image") or "").strip()
+            if not frame or frame in seen:
+                continue
+            for field in ("suggested_note_heading", "anchor_heading", "chapter_title"):
+                section_index = match_heading(insertion.get(field))
+                if section_index is not None:
+                    break
+            else:
+                continue
+            section = by_section.setdefault(section_index, [])
+            if len(section) < 2:
+                section.append(insertion)
+                seen.add(frame)
+
         lines = knowledge_note_markdown.splitlines()
-        output: list[str] = []
-        insertion_index = 0
-        for line in lines:
-            stripped = line.strip()
-            is_heading = stripped.startswith("#")
-            output.append(line)
-            if insertion_index >= len(insertions):
-                continue
-            current = insertions[insertion_index]
-            anchor = str(current.get("anchor_heading") or current.get("chapter_title") or "").strip()
-            if not is_heading or not anchor:
-                continue
-            heading_text = re.sub(r"^#+\s*", "", stripped).strip()
-            shorter, longer = sorted((len(anchor), len(heading_text)))
-            if (anchor in heading_text or heading_text in anchor) and shorter >= longer * 0.6:
-                output.extend(self._format_visual_insertion_markdown(current))
-                insertion_index += 1
-        return "\n".join(output).strip()
+        rendered: list[dict[str, object]] = []
+        for index, insertions in reversed(list(sorted(by_section.items()))):
+            boundary = headings[index + 1][0] if index + 1 < len(headings) else len(lines)
+            additions = [line for insertion in insertions for line in self._format_visual_insertion_markdown(insertion)]
+            lines[boundary:boundary] = additions
+            rendered[0:0] = insertions
+        insert_plan["insertions"] = rendered
+        return "\n".join(lines).strip()
 
     def _format_visual_insertion_markdown(self, insertion: dict[str, object]) -> list[str]:
         image = str(insertion.get("markdown_image") or "").strip()
-        alt = str(insertion.get("alt") or insertion.get("caption") or "关键画面").strip()
+        alt = " ".join(str(insertion.get("alt") or insertion.get("caption") or "关键画面").split())
+        alt = alt.replace("[", "［").replace("]", "］")
         explanation = str(insertion.get("explanation") or "").strip()
         if not image:
             return []
         lines = ["", f"![{alt}]({image})"]
         if explanation:
-            lines.extend(["", f"> {explanation}"])
+            lines.extend(["", *(f"> {line}" for line in explanation.splitlines())])
         lines.append("")
         return lines
 
@@ -4742,7 +4859,9 @@ P 数索引：
 1. 顶层只允许包含 title、root、nodes 三个字段。
 2. root 必须是整棵导图的根节点 id。
 3. nodes 必须是数组，其中包含唯一的根节点；每个节点必须包含 id、label、type、summary、children、time_anchor、source_chapter_titles、source_chapter_starts。
-4. type 只能是 root、theme、topic、leaf 之一。
+4. type 只能是 root、theme、topic、leaf 之一。节点可增加 relation 和 note_section_title。
+   relation 表示从父节点到当前节点的关系，选自「包含、依赖、解释、对比、例证、条件、导致」，关系不明确时省略。
+   note_section_title 必须照录原知识笔记中讲清该关系的小节标题，找不到对应标题时省略。
 5. 整体结构必须是树，最大深度为 root -> theme -> topic/leaf -> leaf。
 6. 顶层 theme 至少必须有 3 个；通常控制在 3 到 5 个，只有内容确实存在更多互相独立的知识域时才增加。后续层级的节点数量和深度不设固定下限，以内容结构为准，不要为了满足数量硬拆。
 7. 一级分支必须有明确语义、彼此区分且能覆盖主要内容；不得用“其他”“更多内容”等空泛占位词凑数，也不得按每个章节或每个要点机械铺开。
@@ -5116,6 +5235,8 @@ P 数索引：
                 source_starts = inferred_starts
                 time_anchor = min(inferred_starts)
 
+        relation = str(payload.get("relation") or "").strip()
+        note_section_title = str(payload.get("note_section_title") or "").strip()
         node_id = self._normalize_mindmap_node_id(str(payload.get("id") or "").strip(), label, node_type, used_ids)
 
         return MindMapNode(
@@ -5123,6 +5244,8 @@ P 数索引：
             label=label or ("根节点" if depth == 0 else "主题"),
             type=node_type,
             summary=summary,
+            relation=relation if depth > 0 and relation in {"包含", "依赖", "解释", "对比", "例证", "条件", "导致"} else None,
+            note_section_title=note_section_title[:240] or None,
             children=normalized_children,
             time_anchor=time_anchor if node_type == "leaf" else None,
             source_chapter_titles=source_titles,

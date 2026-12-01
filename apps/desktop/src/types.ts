@@ -23,6 +23,8 @@ export type MindMapNode = {
   label: string;
   type: "root" | "theme" | "topic" | "leaf";
   summary: string;
+  relation?: string | null;
+  note_section_title?: string | null;
   children: MindMapNode[];
   time_anchor?: number | null;
   source_chapter_titles: string[];
@@ -874,6 +876,10 @@ export type KnowledgeSourceRef = {
   video_title?: string | null;
   page_title?: string | null;
   page_number?: number | null;
+  anchor_seconds?: number | null;
+  excerpt?: string | null;
+  frame_id?: string | null;
+  evidence_kind?: "visual" | "page_summary" | "transcript" | null;
 };
 
 export type KnowledgeAskResponse = {

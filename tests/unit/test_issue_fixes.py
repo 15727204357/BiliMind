@@ -8,6 +8,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import httpx
 import pytest
@@ -280,7 +281,7 @@ def test_browser_download_bundles_visual_images(tmp_path):
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         markdown = next(name for name in archive.namelist() if name.endswith(".md"))
         image = next(name for name in archive.namelist() if name.endswith(".png"))
-        assert image in archive.read(markdown).decode("utf-8")
+        assert f"![frame]({quote(image, safe='/')})" in archive.read(markdown).decode("utf-8")
         assert archive.read(image) == b"png-content"
 
 

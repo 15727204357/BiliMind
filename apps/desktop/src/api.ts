@@ -150,8 +150,8 @@ export const api = {
   resumeTask(taskId: string) {
     return fetchJson<TaskDetail>(`/api/v1/tasks/${encodeURIComponent(taskId)}/resume`, { method: "POST" });
   },
-  async downloadTaskMarkdown(taskId: string, target: "markdown" | "obsidian", includeTranscript: boolean) {
-    const response = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/exports/download?target=${target}&include_transcript=${includeTranscript}`, await withDesktopAuth());
+  async downloadTaskMarkdown(taskId: string, target: "markdown" | "obsidian", includeTranscript: boolean, noteView: "auto" | "text" | "visual" = "auto") {
+    const response = await fetch(`/api/v1/tasks/${encodeURIComponent(taskId)}/exports/download?target=${target}&include_transcript=${includeTranscript}&note_view=${noteView}`, await withDesktopAuth());
     if (!response.ok) throw new Error(await response.text());
     const disposition = response.headers.get("Content-Disposition") || "";
     const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
@@ -539,7 +539,7 @@ export const api = {
   },
   exportTaskMarkdown(
     taskId: string,
-    payload?: { target?: "markdown" | "obsidian"; include_transcript?: boolean; output_dir?: string },
+    payload?: { target?: "markdown" | "obsidian"; note_view?: "text" | "visual"; include_transcript?: boolean; output_dir?: string },
   ) {
     return fetchJson<TaskMarkdownExportResponse>(`/api/v1/tasks/${taskId}/exports/markdown`, {
       method: "POST",
@@ -777,9 +777,16 @@ export const api = {
   reaggregateKnowledgeJob(jobId: string) {
     return fetchJson<KnowledgeJob>(`/api/v1/knowledge/jobs/${encodeURIComponent(jobId)}/reaggregate`, { method: "POST" });
   },
-  askKnowledge(payload: { query: string; context_limit?: number; history?: Array<{ role: "user" | "assistant"; content: string }>; references?: KnowledgeReference[] }) {
+  askKnowledge(payload: {
+    query: string;
+    context_limit?: number;
+    history?: Array<{ role: "user" | "assistant"; content: string }>;
+    references?: KnowledgeReference[];
+    note_context?: { task_id: string; selection: string; section_title: string };
+  }, signal?: AbortSignal) {
     return fetchJson<KnowledgeAskResponse>("/api/v1/knowledge/ask", {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });

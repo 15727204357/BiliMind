@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 import re
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from video_sum_core.utils import sanitize_filename
 
@@ -31,6 +32,7 @@ def build_task_markdown_export(
     exported_at: datetime,
     tags: list[str],
     target: str = "obsidian",
+    page_number: int | None = None,
     mindmap_path: str | None = None,
     transcript_text: str = "",
     include_transcript: bool = False,
@@ -42,6 +44,8 @@ def build_task_markdown_export(
         knowledge_note_markdown=knowledge_note_markdown,
         key_points=key_points,
         timeline=timeline,
+        source_url=source_url,
+        page_number=page_number,
         mindmap_path=mindmap_path,
         transcript_text=transcript_text,
         include_transcript=include_transcript,
@@ -85,6 +89,8 @@ def _build_markdown_body(
     knowledge_note_markdown: str,
     key_points: list[str],
     timeline: list[dict[str, object]],
+    source_url: str,
+    page_number: int | None,
     mindmap_path: str | None,
     transcript_text: str,
     include_transcript: bool,
@@ -96,7 +102,7 @@ def _build_markdown_body(
         "## 关键要点",
         _format_key_points(key_points),
         "## 章节时间线",
-        _format_timeline(timeline),
+        _format_timeline(timeline, source_url, page_number),
         "## 知识笔记",
         _normalize_embedded_note(knowledge_note_markdown, title),
     ]
@@ -124,13 +130,17 @@ def _format_key_points(key_points: list[str]) -> str:
     return "\n".join(f"- {item}" for item in items)
 
 
-def _format_timeline(timeline: list[dict[str, object]]) -> str:
+def _format_timeline(timeline: list[dict[str, object]], source_url: str, page_number: int | None) -> str:
     items: list[str] = []
     for entry in timeline:
         title = str(entry.get("title") or "").strip() or "未命名章节"
         summary = str(entry.get("summary") or "").strip()
-        start = _format_timestamp(entry.get("start"))
-        line = f"- `{start}` **{title}**"
+        seconds = entry.get("start")
+        start = _format_timestamp(seconds)
+        href = _chapter_source_url(source_url, seconds, page_number)
+        display = f"P{int(float(seconds))}" if href and page_number == 0 else start
+        anchor = f"[{display}](<{href}>)" if href else f"`{display}`"
+        line = f"- {anchor} **{title}**"
         if summary:
             line = f"{line}: {summary}"
         items.append(line)
@@ -139,10 +149,35 @@ def _format_timeline(timeline: list[dict[str, object]]) -> str:
     return "\n".join(items)
 
 
+def _chapter_source_url(source_url: str, start: object, page_number: int | None) -> str | None:
+    try:
+        parts = urlsplit(source_url)
+        seconds = int(float(start))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if parts.scheme not in {"http", "https"} or seconds < 0:
+        return None
+    host = parts.hostname or ""
+    bilibili = host == "bilibili.com" or host.endswith(".bilibili.com")
+    youtube = host in {"youtube.com", "youtu.be"} or host.endswith(".youtube.com")
+    if not (bilibili or youtube) or (page_number == 0 and not bilibili):
+        return None
+    query = [(key, value) for key, value in parse_qsl(parts.query) if key not in {"t", "start"}]
+    if bilibili and page_number is not None:
+        page = seconds if page_number == 0 else page_number
+        if page < 1:
+            return None
+        query = [(key, value) for key, value in query if key != "p"]
+        query.append(("p", str(page)))
+    if page_number != 0:
+        query.append(("t", str(seconds)))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), ""))
+
+
 def _format_timestamp(value: object) -> str:
     try:
         total_seconds = max(0, int(float(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         total_seconds = 0
     hours, remainder = divmod(total_seconds, 3600)
     minutes, seconds = divmod(remainder, 60)
@@ -157,11 +192,7 @@ def _normalize_embedded_note(markdown: str, title: str) -> str:
         return "暂无知识笔记正文。"
 
     lines = text.splitlines()
-    if lines and lines[0].lstrip().startswith("#"):
-        heading_text = re.sub(r"^#+\s*", "", lines[0]).strip()
-        if heading_text == title or heading_text:
-            lines = lines[1:]
-            while lines and not lines[0].strip():
-                lines = lines[1:]
+    if lines and re.fullmatch(r"#\s+" + re.escape(title), lines[0].strip()):
+        lines = lines[1:]
     normalized = "\n".join(lines).strip()
     return normalized or "暂无知识笔记正文。"

@@ -887,3 +887,75 @@ def test_chat_knowledge_llm_accepts_anthropic_messages_response(monkeypatch) -> 
     assert calls[0]["headers"]["x-api-key"] == "test-key"
     assert calls[0]["headers"]["anthropic-version"] == "2023-06-01"
     assert calls[0]["json"]["system"] == "system"
+
+
+def test_note_question_uses_the_selected_task_transcript(monkeypatch) -> None:
+    import json
+
+    from video_sum_service.schemas import KnowledgeNoteContext
+
+    repository = create_repository()
+    video = seed_video_with_real_task(repository, "note-ask", page_number=72, page_title="轮廓检测")
+    task = repository.list_tasks_for_video(video.video_id)[0]
+    fake_result = task.result.model_copy(update={
+        "segments": [
+            {"start": 12, "end": 20, "text": "演示" * 480 + "轮廓检测先定位答题卡外轮廓。"},
+            {"start": 20, "end": 26, "text": "透视校正依赖外轮廓的四个顶点。"},
+        ],
+        "artifacts": {"visual_context_path": "test-visual-context"},
+    })
+    repository.save_result(task.task_id, fake_result)
+    settings = enable_knowledge_for_router_tests(ServiceSettings(), monkeypatch)
+    tags = TagService(repository, settings)
+    rag = RagService(repository, FakeKnowledgeIndexService(repository, settings), tags, settings)
+    monkeypatch.setattr(
+        "video_sum_service.knowledge.rag_service.load_visual_context",
+        lambda path: json.loads('{"observations":[{"frame_id":"f0001","timestamp_seconds":16,"ocr_text":"外轮廓的四个顶点"}]}'),
+    )
+
+    def reply(*args, **kwargs):
+        assert "选中的笔记文字" in kwargs["user_prompt"]
+        assert "透视校正依赖外轮廓的四个顶点" in kwargs["user_prompt"]
+        return "先定位四个顶点。[1]", {}
+
+    monkeypatch.setattr("video_sum_service.knowledge.rag_service.chat_knowledge_llm", reply)
+    response = rag.ask_from_note(
+        "为什么需要外轮廓？",
+        KnowledgeNoteContext(task_id=task.task_id, section_title="轮廓检测", selection="透视校正依赖外轮廓。"),
+        [],
+    )
+    assert response.answer == "先定位四个顶点。[1]"
+    assert {source.anchor_seconds for source in response.sources} == {12.0, 16.0}
+    assert all(source.page_number == 72 and source.video_id == video.video_id for source in response.sources)
+    assert any(source.frame_id == "f0001" for source in response.sources)
+
+
+def test_aggregate_note_question_cites_part_summary_as_summary(monkeypatch) -> None:
+    from video_sum_service.schemas import KnowledgeNoteContext
+
+    repository = create_repository()
+    video = seed_video_with_real_task(repository, "series-ask", page_number=0, page_title="全集总结")
+    task = repository.list_tasks_for_video(video.video_id)[0]
+    result = task.result.model_copy(update={
+        "transcript_text": "## P3 配置\n[重点-要点] 透视校正需要四个外轮廓顶点。\n\n## P7 输出\n[重点-概览] 文件写出。",
+        "segments": [{"start": 3, "end": 3, "text": "导入配置。"}],
+    })
+    repository.save_result(task.task_id, result)
+    settings = ServiceSettings()
+    rag = RagService(repository, FakeKnowledgeIndexService(repository, settings), TagService(repository, settings), settings)
+
+    def reply(*args, **kwargs):
+        assert "分 P 摘要 P3" in kwargs["user_prompt"]
+        assert "原转写" not in kwargs["user_prompt"]
+        assert "四个外轮廓顶点" in kwargs["user_prompt"]
+        return "需要四个顶点。[1]", {}
+
+    monkeypatch.setattr("video_sum_service.knowledge.rag_service.chat_knowledge_llm", reply)
+    response = rag.ask_from_note(
+        "透视校正用哪些顶点？",
+        KnowledgeNoteContext(task_id=task.task_id, selection="透视校正需要外轮廓。"),
+        [],
+    )
+    assert response.sources[0].page_number == 3
+    assert response.sources[0].evidence_kind == "page_summary"
+    assert response.sources[0].anchor_seconds is None
