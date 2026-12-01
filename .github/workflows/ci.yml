@@ -1,0 +1,296 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+env:
+  electron_config_cache: ${{ github.workspace }}/.cache/electron
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect-desktop-package-check:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.detect.outputs.should_run }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Detect packaging-related changes
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          CURRENT_SHA: ${{ github.sha }}
+        run: |
+          release_bump=""
+          if [ "${EVENT_NAME}" = "push" ]; then
+            detect_output="$(mktemp)"
+            python scripts/detect_bump.py --github-output "${detect_output}"
+            release_bump="$(grep '^bump=' "${detect_output}" | cut -d= -f2-)"
+            rm -f "${detect_output}"
+            echo "Detected release bump: ${release_bump:-none}"
+          fi
+
+          if [ "${EVENT_NAME}" = "pull_request" ] && [ -n "${PR_BASE_SHA}" ]; then
+            base_ref="${PR_BASE_SHA}"
+          elif [ -n "${PUSH_BEFORE_SHA}" ] && [ "${PUSH_BEFORE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+            base_ref="${PUSH_BEFORE_SHA}"
+          else
+            base_ref="$(git rev-list --max-parents=0 HEAD | tail -n 1)"
+          fi
+
+          echo "Comparing changed files from ${base_ref} to ${CURRENT_SHA}"
+
+          changed_files="$(git diff --name-only "${base_ref}" "${CURRENT_SHA}")"
+          printf '%s\n' "${changed_files}"
+
+          should_run="false"
+          if printf '%s\n' "${changed_files}" | grep -Eq '^(apps/desktop/|packaging/|\.github/workflows/|scripts/(versioning|bump_version)\.py$|VERSION$|pyproject\.toml$|package\.json$|apps/service/pyproject\.toml$|packages/core/pyproject\.toml$|packages/infra/pyproject\.toml$)'; then
+            should_run="true"
+          fi
+
+          if [ "${EVENT_NAME}" = "push" ] && [ -n "${release_bump}" ]; then
+            echo "Release workflow will validate desktop packages for this push; skip duplicate CI packaging check."
+            should_run="false"
+          fi
+
+          echo "should_run=${should_run}" >> "$GITHUB_OUTPUT"
+          echo "Desktop packaging validation needed: ${should_run}"
+
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            apps/service/pyproject.toml
+            packages/core/pyproject.toml
+            packages/infra/pyproject.toml
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Verify version files are synced
+        run: python scripts/bump_version.py --check
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip pytest
+          python -m pip install ./packages/infra ./packages/core ./apps/service
+
+      - name: Run Python tests
+        run: python -m pytest -q
+
+      - name: Run npx CLI tests
+        run: node --test "packages/npx/test/*.test.js"
+
+      - name: Install desktop dependencies without package install scripts
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+        run: npm ci --prefix apps/desktop --prefer-offline --no-audit --fund=false --ignore-scripts
+
+      - name: Run desktop tests
+        run: npm --prefix apps/desktop test
+
+      - name: Build desktop app
+        run: npm run build
+
+  validate-windows-package:
+    needs: detect-desktop-package-check
+    if: ${{ needs.detect-desktop-package-check.outputs.should_run == 'true' }}
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Cache Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/electron
+          key: ${{ runner.os }}-electron-${{ hashFiles('apps/desktop/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-
+
+      - name: Install uv
+        run: python -m pip install --disable-pip-version-check --upgrade pip uv
+
+      - name: Verify version files are synced
+        run: python scripts/bump_version.py --check
+
+      - name: Install desktop dependencies
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+        run: npm ci --prefix apps/desktop --prefer-offline --no-audit --fund=false
+
+      - name: Set up FFmpeg
+        id: setup-ffmpeg
+        # Pin the Node 24-compatible action revision and a known Gyan build.
+        # "release" requires a live upstream version probe and can fail before
+        # the actual FFmpeg archive is downloaded.
+        uses: FedericoCarboni/setup-ffmpeg@8073ccb51e517ed576e6871c7f2360c6de4ebb7c
+        with:
+          ffmpeg-version: "9.0.1"
+          architecture: x64
+
+      - name: Build Windows package for validation
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          CSC_PLATFORM: "windows"
+          VIDEO_SUM_FFMPEG_DIR: ${{ steps.setup-ffmpeg.outputs.ffmpeg-path }}
+        run: npm run package:win
+
+  validate-macos-package:
+    needs: detect-desktop-package-check
+    if: ${{ needs.detect-desktop-package-check.outputs.should_run == 'true' }}
+    runs-on: macos-latest
+    env:
+      ELECTRON_BUILDER_CACHE: ${{ github.workspace }}/.cache/electron-builder
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Cache Electron downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            .cache/electron
+          key: ${{ runner.os }}-electron-${{ hashFiles('apps/desktop/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-
+
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v4
+        with:
+          path: .cache/electron-builder
+          key: ${{ runner.os }}-electron-builder-${{ hashFiles('apps/desktop/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-electron-builder-
+
+      - name: Install uv
+        run: python -m pip install --disable-pip-version-check --upgrade pip uv
+
+      - name: Verify version files are synced
+        run: python scripts/bump_version.py --check
+
+      - name: Install desktop dependencies
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+        run: npm ci --prefix apps/desktop --prefer-offline --no-audit --fund=false
+
+      - name: Install FFmpeg
+        run: brew install ffmpeg
+
+      - name: Build macOS package for validation
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run package:mac
+
+  validate-docker-image:
+    needs: detect-desktop-package-check
+    if: ${{ needs.detect-desktop-package-check.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.PAT_TOKEN || github.token }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install desktop dependencies without package install scripts
+        env:
+          ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+        run: npm ci --prefix apps/desktop --prefer-offline --no-audit --fund=false --ignore-scripts
+
+      - name: Build web static assets
+        run: npm run build:web
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image for validation
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          tags: bilimind:ci
+          cache-from: type=gha,scope=bilimind-docker
+          cache-to: type=gha,mode=max,scope=bilimind-docker

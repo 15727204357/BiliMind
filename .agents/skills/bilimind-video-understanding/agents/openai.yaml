@@ -1,0 +1,4 @@
+interface:
+  display_name: "BiliMind Video Understanding"
+  short_description: "Analyze videos through the BiliMind CLI"
+  default_prompt: "请使用 $bilimind-video-understanding 分析这个视频，并在确认 CLI 成功返回结果后用中文给出有依据的结构化摘要。"

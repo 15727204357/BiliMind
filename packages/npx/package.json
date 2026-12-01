@@ -1,0 +1,43 @@
+{
+  "name": "bilimind",
+  "version": "1.21.3",
+  "description": "BiliMind CLI: control the installed BiliMind app, or run standalone with its own runtime.",
+  "bin": {
+    "bilimind": "bin/bilimind.js"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "runtime",
+    "skill",
+    "README.md"
+  ],
+  "scripts": {
+    "prepack": "node scripts/prepare-runtime.js",
+    "postpack": "node scripts/cleanup-runtime.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/15727204357/BiliMind.git"
+  },
+  "bugs": {
+    "url": "https://github.com/15727204357/BiliMind/issues"
+  },
+  "homepage": "https://github.com/15727204357/BiliMind#readme",
+  "keywords": [
+    "bilimind",
+    "bilibili",
+    "video-summary",
+    "ai-summary",
+    "rag",
+    "knowledge-base"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
+}

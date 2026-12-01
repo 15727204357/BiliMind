@@ -1,0 +1,10 @@
+{
+  "k": 5,
+  "positive_n": 52,
+  "recall_at_k": 0.9038461538461539,
+  "precision_at_k": 0.19230769230769232,
+  "mrr": 0.582051282051282,
+  "ndcg_at_k": 0.6094853331512482,
+  "abstention_accuracy": 0.0,
+  "temporal_hit_rate": 0.8541666666666666
+}

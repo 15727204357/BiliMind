@@ -1,0 +1,291 @@
+{
+  "version": 2,
+  "description": "BiliSum 视频 Agent 检索评测真值（v2，已修正视频映射）。v1 曾把 v1/v2 别名与真实 video_id 颠倒，导致 gold_chunks 的 segment_order 全部错位。v2 已按数据库 video_assets 表确认真实映射，并新增 nugget（答案要点）与时间区间标注。",
+  "mapping_note": "视频1(技术岗速成实习路线,9章)=34e4e41a489f48a7980cbdf81be5d7aa；视频2(速成实习实践攻略,14章)=05ff1fe9cf3d4c5c940d31bb967ef752。chapter 的 segment_order = 章节索引+1（从1开始）。",
+  "videos": {
+    "v1": "34e4e41a489f48a7980cbdf81be5d7aa",
+    "v2": "05ff1fe9cf3d4c5c940d31bb967ef752"
+  },
+  "items": [
+    {
+      "id": 1,
+      "question": "作者认为找实习的本质是什么？为什么不用像高考那样准备？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 3}
+      ],
+      "gold_interval": [468.0, 603.0],
+      "nugget": "找实习更像大学期末考试而非高考；是'通过性考试'有60分及格线，只要达标就能拿到Offer；全程学习与考前突击结果趋同，技术深度差距不影响最终结果。"
+    },
+    {
+      "id": 2,
+      "question": "传统Java后端学习路线为什么被作者认为不适合短期求职？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 1}
+      ],
+      "gold_interval": [0.0, 251.0],
+      "nugget": "传统路线需3~6个月甚至更久的系统沉淀（看视频→基础→数据库框架→项目→投简历），像备战高考一样时间成本过高；对急需两个月拿Offer的人性价比低。"
+    },
+    {
+      "id": 3,
+      "question": "作者为什么说很多学生大三下被迫考研是'被动选择'？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 2}
+      ],
+      "gold_interval": [251.0, 468.0],
+      "nugget": "常规路线耗时巨大，学生大三下发现来不及学完就认为自己找不到实习，于是随波逐流考研；考研目的只是缓解就业焦虑，这种因做不到A而转做B的行为有天然缺陷，未来易留遗憾。"
+    },
+    {
+      "id": 4,
+      "question": "面试官的核心诉求是什么？这给了求职者什么机会？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 4}
+      ],
+      "gold_interval": [603.0, 798.0],
+      "nugget": "面试官核心诉求是解决团队当下的问题；面试本质是'开卷考试'，求职者可借简历布局和话术引导决定提问方向，只在自己准备的领域作答，掌握主动权。"
+    },
+    {
+      "id": 5,
+      "question": "找实习对抗运气不确定性的核心策略是什么？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 5}
+      ],
+      "gold_interval": [798.0, 1015.0],
+      "nugget": "实习极度看运气（技术盲区撞面试官擅长领域、KPI压力、纯运气）；唯一有效策略是大规模海投，用投递数量对抗概率、稀释单次失败，第一份实习必须海投。"
+    },
+    {
+      "id": 6,
+      "question": "用AI生成简历项目描述要注意什么风险？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 6}
+      ],
+      "gold_interval": [1015.0, 1171.0],
+      "nugget": "警惕过度包装：直接套用AI生成的复杂术语（如Web项目强行缝合MQ异步架构）会与实际掌控能力脱节，被面试官深追问就穿帮，反被贴'过度包装/简历造假'标签；必须改成自己能掌控的具体数值或简化逻辑。"
+    },
+    {
+      "id": 7,
+      "question": "面试官考察技术深度时更关注什么？以消息队列为例怎么准备？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 7}
+      ],
+      "gold_interval": [1171.0, 1411.0],
+      "nugget": "更关注技术选型背后的思考逻辑而非代码实现细节；如MQ会问'为什么选RocketMQ而不是Kafka'这类场景决策问题；应准备选型优缺点、适用场景与Trade-off，展现工程思维。"
+    },
+    {
+      "id": 8,
+      "question": "怎么在面试中诱导面试官追问自己擅长的领域？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 8}
+      ],
+      "gold_interval": [1411.0, 1612.0],
+      "nugget": "通过语调调整和项目介绍重点来诱导：擅长的（如AI Coding）提高声量、多说，不熟的具体实现细节快速带过；引入特定技术点（分片上传、断点续传、分布式锁）埋钩子，让面试官DFS式追问已准备的内容。"
+    },
+    {
+      "id": 9,
+      "question": "大厂招聘的门槛和入职后的实际要求有什么落差？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 9}
+      ],
+      "gold_interval": [1612.0, 1757.0],
+      "nugget": "招聘流程严苛旨在筛选'看起来完美'的人，但入职后核心标准回归结果导向（是否按时解决问题、交付是否可用）；与面试前学了多久、是否手写每行代码无必然相关；可利用AI工具弥补技术短板。"
+    },
+    {
+      "id": 10,
+      "question": "曲线救国的实习路径具体怎么操作？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 2}
+      ],
+      "gold_interval": [215.8, 448.68],
+      "nugget": "大厂暑期实习潜力审核难通过；先申请小厂或中场积累一段真实实习履历，用这段经历作背书再去冲大厂暑期实习，通过率大幅提升、过程更轻松。"
+    },
+    {
+      "id": 11,
+      "question": "大学求职的关键时间节点有哪些？",
+      "category": "temporal",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 1}
+      ],
+      "gold_interval": [0.7, 215.8],
+      "nugget": "秋招（大三暑假到大四上，8月初~12月）是最主要战场；秋招前有暑期实习（高转正率、可作秋招保底）；暑期实习前需在大二下/研一结束暑假沉淀或跳日常实习；春招（大四2月底~6月）只是兜底捡漏，难度大不宜抱太大期望。"
+    },
+    {
+      "id": 12,
+      "question": "计算机技术岗赛道从上到下怎么排？本科生该选什么？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 3}
+      ],
+      "gold_interval": [448.7, 653.81],
+      "nugget": "按技术上限/薪资从高到低：顶层AI基建、算法、搜广推；中层后端、AI应用开发（Agent）；底层速开安全、前端、运维、测试。本科生应放弃算法幻想（门槛极高需顶尖背景），聚焦后端或AI应用开发（岗位体量大、占七成）。"
+    },
+    {
+      "id": 13,
+      "question": "为什么作者说学校课程对计算机就业'完全没用'？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 4}
+      ],
+      "gold_interval": [653.8, 847.21],
+      "nugget": "学校课程服务于保研/出国，与本科就业路线矛盾；互联网就业没人在意校内学了什么；跟学校课程学就业性价比极低（类比'蛙跳'出行）；应面向就业学习。同时点出学校将学生当统一管理对象、不关心个人未来的根本矛盾。"
+    },
+    {
+      "id": 14,
+      "question": "逃课自学要注意什么？如果被抓了怎么办？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 5}
+      ],
+      "gold_interval": [847.2, 1054.469],
+      "nugget": "绝对保密（不告诉辅导员和熟同学，因告知=转嫁风险）；低调不报备；用备用手机、签到脚本、替身室友、付费代课应对考勤；被抓风险可控，编合理理由、道歉认错、表面顺从即可，导员只关心别连累自己。"
+    },
+    {
+      "id": 15,
+      "question": "作者自己的求职经历是怎样的？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 6}
+      ],
+      "gold_interval": [1054.5, 1310.69],
+      "nugget": "作者大三下之前都在玩、零基础，大三下才确定路线速成；幸运找到速成方法拿到多个大厂Offer；但自认失去体验其他人生路线的机会，未来继续卷互联网大厂；分享目的是帮同类同学拥有选择权。"
+    },
+    {
+      "id": 16,
+      "question": "简历上什么内容最重要？学历、竞赛、绩点各是什么地位？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 7}
+      ],
+      "gold_interval": [1310.7, 1451.19],
+      "nugget": "实习远大于项目大于技术栈；面试官有实习先问实习、无实习问项目、再不行拷打八股；学历是刚性门槛但非通用；竞赛/开源/博客是边缘加分项；绩点/奖学金/英语/校奖基本没人在意、属凑简历；每周四次以上面试靠的是项目+专业技能而非这些。"
+    },
+    {
+      "id": 17,
+      "question": "作者为什么反对用烂大街的项目？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 8}
+      ],
+      "gold_interval": [1451.2, 1702.77],
+      "nugget": "烂大街项目（如点评）会让面试官失去兴趣，简历过筛难，面试沦为八股盛宴；只有华五以上九本/九硕在绝境下才可尝试；开源项目缺详细解析不适合速成；自研Web项目耗时间灵感；最有性价比是直接买成熟不烂大街的商业项目和文档。"
+    },
+    {
+      "id": 18,
+      "question": "八股应该怎么选、怎么背？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 9}
+      ],
+      "gold_interval": [1702.8, 1891.1],
+      "nugget": "八股是双方都无奈、资深前辈不爱问的；目的是考察基础+独立思考；好八股要既高频又标重点又透彻；不要背百科全书式全量；应在简历技术栈板块狠写自己会背的八股，引导面试官只问准备过的。"
+    },
+    {
+      "id": 19,
+      "question": "引导面试官失效时怎么办？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 10}
+      ],
+      "gold_interval": [1891.1, 2129.28],
+      "nugget": "面试官可能不上道、仍按题库提问；需进一步掌握深层内容，特别是项目典型问题牵引出的八股；因面试官追问八成九成源于简历或你回答的联想；根本思想是让面试官沉浸在你擅长的小领域内。"
+    },
+    {
+      "id": 20,
+      "question": "缓存击穿问题的本源逻辑是什么？怎么答出高分？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 11}
+      ],
+      "gold_interval": [2129.3, 2286.029],
+      "nugget": "60分答案：热点key过期瞬间大量请求打崩数据库；150分答案：对比互斥锁（分布式锁）与逻辑过期两种方案（一致性vs可用性权衡），点明本源是CP定理中可用性与一致性抉择，再结合项目场景（读多写少选逻辑过期）。"
+    },
+    {
+      "id": 21,
+      "question": "算法题在面试中是不是硬性门槛？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 12}
+      ],
+      "gold_interval": [2286.0, 2541.27],
+      "nugget": "算法是候选人太多而推出的固定筛选环节，工作中用不上；大厂有、小厂一般没有；难掌握需早准备；大部分情况考hot100+高频简单题；未来趋势转向AI Coding但当前窗口期必须面对。"
+    },
+    {
+      "id": 22,
+      "question": "混子视角怎么通关算法环节？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 13}
+      ],
+      "gold_interval": [2541.3, 2722.54],
+      "nugget": "算法是'通过性考试'目标及格而非高分；面试流程先考项目，算法难度取决于前面表现；掌握hot100原题+分板块肌肉记忆默写即可；做不出时嘴不停、多输出思路，边敲边说让面试官觉得懂思路。"
+    },
+    {
+      "id": 23,
+      "question": "面试时遇到完全不会的题怎么办？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 14}
+      ],
+      "gold_interval": [2722.5, 2890.954],
+      "nugget": "不要直接说不会、要争取；可主动请面试官换一种类型的题（实习生面试一般会给换）；作者百度/快手一面手撕没跑通仍拿Offer；面试本质是展示最好一面、传递信号，灵活变通提高通过率。"
+    },
+    {
+      "id": 24,
+      "question": "视频里有没有讲怎么做饭、怎么炒股？",
+      "category": "abstention",
+      "gold_chunks": [],
+      "gold_interval": null,
+      "nugget": "两个视频均未涉及做饭、炒股等内容，正确答案应为'没有讲到'或拒绝回答。"
+    },
+    {
+      "id": 25,
+      "question": "作者推荐用什么方式租房？",
+      "category": "temporal",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 5}
+      ],
+      "gold_interval": [847.2, 1054.469],
+      "nugget": "推荐社交平台找前同事离职转租的房子（老一辈严选、少踩坑）；中介平台某如虽贵但有兜底；作者自己住前同事转租的房子。此内容位于'逃课自学/租房'章节内。"
+    },
+    {
+      "id": 26,
+      "question": "怎么做到不焦虑地找实习？",
+      "category": "open_ended",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 3},
+        {"video": "v2", "index_type": "chapter", "segment_order": 1}
+      ],
+      "gold_interval": null,
+      "nugget": "视频结尾博主明确说'怎么做到不焦虑地找实习'问的人非常多、'我也不是很好回答'，未直接展开。但从'找实习是期末考而非高考'这一核心观点可合理引申出'不焦虑=抓主要矛盾、目标及格即可'。判定为 open_ended（合理引申可接受，不做幻觉/拒答硬判）。"
+    },
+    {
+      "id": 27,
+      "question": "什么是'搜索广告推荐'方向？在技术岗里地位如何？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 3}
+      ],
+      "gold_interval": [448.7, 653.81],
+      "nugget": "'搜广推'（搜索广告推荐）是技术岗顶层赛道之一，与AI基建、算法并列，技术上限和薪资最高但门槛极高；此题为同义改写测试（'搜索广告推荐'=原文'搜广推'）。"
+    },
+    {
+      "id": 28,
+      "question": "这两个视频的核心思想是什么？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 1},
+        {"video": "v2", "index_type": "chapter", "segment_order": 1}
+      ],
+      "gold_interval": null,
+      "nugget": "跨视频聚合：都主张'混子导向'的速成实习方法论——抓主要矛盾（项目+八股+面试技巧）、放弃次要努力，在两个月内通过策略性准备拿到大厂Offer，重结果轻过程。需综合两个视频的核心结论。"
+    }
+  ]
+}

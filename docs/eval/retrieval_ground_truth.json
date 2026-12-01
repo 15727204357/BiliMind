@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "description": "BiliMind 视频 Agent 检索评测真值。每条题标注应命中的 chunk（用 video_id 前缀 + index_type + segment_order 定位）。时间定位仅对 chapter 类型有效，knowledge_note/video_summary 无时间戳（anchor_seconds=-1），已如实标注。",
+  "videos": {
+    "v1": "05ff1fe9cf3d4c5c940d31bb967ef752",
+    "v2": "34e4e41a489f48a7980cbdf81be5d7aa"
+  },
+  "items": [
+    {
+      "id": 1,
+      "question": "本科生在技术方向选择上，视频推荐优先走什么路线？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 3},
+        {"video": "v1", "index_type": "knowledge_note", "segment_order": 3}
+      ],
+      "gold_timestamp": 448.68,
+      "category": "retrieval"
+    },
+    {
+      "id": 2,
+      "question": "为什么作者说找实习不等于高考？两者本质区别是什么？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 3}
+      ],
+      "gold_timestamp": 468.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 3,
+      "question": "简历上项目经历和竞赛奖项哪个更重要？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 7},
+        {"video": "v1", "index_type": "knowledge_note", "segment_order": 8}
+      ],
+      "gold_timestamp": 1310.69,
+      "category": "retrieval"
+    },
+    {
+      "id": 4,
+      "question": "视频里提到逃课自学要注意什么？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 5},
+        {"video": "v1", "index_type": "knowledge_note", "segment_order": 7}
+      ],
+      "gold_timestamp": 847.21,
+      "category": "retrieval"
+    },
+    {
+      "id": 5,
+      "question": "作者为什么反对用烂大街的项目？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 8}
+      ],
+      "gold_timestamp": 1451.19,
+      "category": "retrieval"
+    },
+    {
+      "id": 6,
+      "question": "缓存击穿问题的本源逻辑是什么？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 11}
+      ],
+      "gold_timestamp": 2129.28,
+      "category": "retrieval"
+    },
+    {
+      "id": 7,
+      "question": "算法题在面试中是不是硬性门槛？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 12},
+        {"video": "v1", "index_type": "chapter", "segment_order": 13}
+      ],
+      "gold_timestamp": 2286.029,
+      "category": "retrieval"
+    },
+    {
+      "id": 8,
+      "question": "找实习对抗运气不确定的核心策略是什么？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 5},
+        {"video": "v2", "index_type": "knowledge_note", "segment_order": 5}
+      ],
+      "gold_timestamp": 798.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 9,
+      "question": "用AI生成简历项目描述要注意什么？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 6},
+        {"video": "v2", "index_type": "knowledge_note", "segment_order": 6}
+      ],
+      "gold_timestamp": 1015.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 10,
+      "question": "为什么作者说要早面试、多面试？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 7}
+      ],
+      "gold_timestamp": 1171.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 11,
+      "question": "埋钩子这个面试技巧是什么意思？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 8}
+      ],
+      "gold_timestamp": 1411.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 12,
+      "question": "作者说自己一行代码没写过却能在大厂待着，解释是什么？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 9}
+      ],
+      "gold_timestamp": 1612.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 13,
+      "question": "大学求职的关键时间节点有哪些？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 1},
+        {"video": "v1", "index_type": "chapter", "segment_order": 2}
+      ],
+      "gold_timestamp": 0.66,
+      "category": "temporal"
+    },
+    {
+      "id": 14,
+      "question": "什么是曲线救国的实习路径？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 2},
+        {"video": "v1", "index_type": "knowledge_note", "segment_order": 4}
+      ],
+      "gold_timestamp": 215.8,
+      "category": "retrieval"
+    },
+    {
+      "id": 15,
+      "question": "视频里说学校课程对计算机就业完全没用，怎么论证的？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 4}
+      ],
+      "gold_timestamp": 653.81,
+      "category": "retrieval"
+    },
+    {
+      "id": 16,
+      "question": "作者推荐用什么方式租房？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 6}
+      ],
+      "gold_timestamp": 1054.469,
+      "category": "temporal"
+    },
+    {
+      "id": 17,
+      "question": "作者自己的求职经历是怎样的？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 6},
+        {"video": "v1", "index_type": "chapter", "segment_order": 14}
+      ],
+      "gold_timestamp": 1054.469,
+      "category": "aggregation"
+    },
+    {
+      "id": 18,
+      "question": "八股应该怎么选、怎么背？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 10}
+      ],
+      "gold_timestamp": 1891.1,
+      "category": "retrieval"
+    },
+    {
+      "id": 19,
+      "question": "计算机技术岗赛道从上到下怎么排？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 3},
+        {"video": "v1", "index_type": "knowledge_note", "segment_order": 2}
+      ],
+      "gold_timestamp": 448.68,
+      "category": "retrieval"
+    },
+    {
+      "id": 20,
+      "question": "面试官一般根据什么提问？这给求职者什么机会？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 4}
+      ],
+      "gold_timestamp": 603.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 21,
+      "question": "传统Java后端学习路线的缺点是什么？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 1},
+        {"video": "v2", "index_type": "chapter", "segment_order": 2}
+      ],
+      "gold_timestamp": 0.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 22,
+      "question": "这两个视频的核心思想是什么？",
+      "gold_chunks": [
+        {"video": "v1", "index_type": "chapter", "segment_order": 1},
+        {"video": "v2", "index_type": "chapter", "segment_order": 1}
+      ],
+      "gold_timestamp": null,
+      "category": "aggregation"
+    },
+    {
+      "id": 23,
+      "question": "AI和Agent相关内容在技术栈里的地位如何？",
+      "gold_chunks": [
+        {"video": "v2", "index_type": "chapter", "segment_order": 1}
+      ],
+      "gold_timestamp": 0.0,
+      "category": "retrieval"
+    },
+    {
+      "id": 24,
+      "question": "视频里有没有讲怎么做饭、怎么炒股？",
+      "gold_chunks": [],
+      "gold_timestamp": null,
+      "category": "abstention"
+    }
+  ]
+}

@@ -1,0 +1,1001 @@
+{
+  "version": 3,
+  "description": "BiliMind 视频 Agent 检索评测真值（v3）。在 v2（2 个实习视频、28 题）基础上新增 4 个大模型技术视频（Transformer/KV Cache/Prompt Cache/MHA系列），共 52 题。新增视频覆盖检索/时序/聚合/拒答/开放等类别，主题相邻可测跨视频聚合。",
+  "mapping_note": "视频别名→真实video_id：v1=技术岗速成实习路线(9章)=34e4e41a489f48a7980cbdf81be5d7aa；v2=速成实习实践攻略(14章)=05ff1fe9cf3d4c5c940d31bb967ef752；t1=Transformer到底是个啥(7章)=e5a58753976b412392990758b43326d9；t2=到底什么是KV Cache(5章)=9e2672135bff4677b1ca3259d9358f90；t3=Prompt Cache到底是啥(5章)=9b4c7be035c64674a03249465e9486f5；t4=100万上下文MHA/MQA/GQA/MLA/DSA/CSA(7章)=c32bbb3a983f4d5ea954fee9112f38f7。chapter 的 segment_order 对应各视频 timeline 顶层章节序号（从 1 开始）。",
+  "videos": {
+    "v1": "34e4e41a489f48a7980cbdf81be5d7aa",
+    "v2": "05ff1fe9cf3d4c5c940d31bb967ef752",
+    "t1": "e5a58753976b412392990758b43326d9",
+    "t2": "9e2672135bff4677b1ca3259d9358f90",
+    "t3": "9b4c7be035c64674a03249465e9486f5",
+    "t4": "c32bbb3a983f4d5ea954fee9112f38f7"
+  },
+  "items": [
+    {
+      "id": 1,
+      "question": "作者认为找实习的本质是什么？为什么不用像高考那样准备？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 3
+        }
+      ],
+      "gold_interval": [
+        468.0,
+        603.0
+      ],
+      "nugget": "找实习更像大学期末考试而非高考；是'通过性考试'有60分及格线，只要达标就能拿到Offer；全程学习与考前突击结果趋同，技术深度差距不影响最终结果。"
+    },
+    {
+      "id": 2,
+      "question": "传统Java后端学习路线为什么被作者认为不适合短期求职？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 1
+        },
+        {
+          "video": "v1",
+          "index_type": "knowledge_note",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        0.0,
+        251.0
+      ],
+      "nugget": "传统路线需3~6个月甚至更久的系统沉淀（看视频→基础→数据库框架→项目→投简历），像备战高考一样时间成本过高；对急需两个月拿Offer的人性价比低。"
+    },
+    {
+      "id": 3,
+      "question": "作者为什么说很多学生大三下被迫考研是'被动选择'？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        251.0,
+        468.0
+      ],
+      "nugget": "常规路线耗时巨大，学生大三下发现来不及学完就认为自己找不到实习，于是随波逐流考研；考研目的只是缓解就业焦虑，这种因做不到A而转做B的行为有天然缺陷，未来易留遗憾。"
+    },
+    {
+      "id": 4,
+      "question": "面试官的核心诉求是什么？这给了求职者什么机会？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 4
+        }
+      ],
+      "gold_interval": [
+        603.0,
+        798.0
+      ],
+      "nugget": "面试官核心诉求是解决团队当下的问题；面试本质是'开卷考试'，求职者可借简历布局和话术引导决定提问方向，只在自己准备的领域作答，掌握主动权。"
+    },
+    {
+      "id": 5,
+      "question": "找实习对抗运气不确定性的核心策略是什么？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 5
+        }
+      ],
+      "gold_interval": [
+        798.0,
+        1015.0
+      ],
+      "nugget": "实习极度看运气（技术盲区撞面试官擅长领域、KPI压力、纯运气）；唯一有效策略是大规模海投，用投递数量对抗概率、稀释单次失败，第一份实习必须海投。"
+    },
+    {
+      "id": 6,
+      "question": "用AI生成简历项目描述要注意什么风险？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 6
+        }
+      ],
+      "gold_interval": [
+        1015.0,
+        1171.0
+      ],
+      "nugget": "警惕过度包装：直接套用AI生成的复杂术语（如Web项目强行缝合MQ异步架构）会与实际掌控能力脱节，被面试官深追问就穿帮，反被贴'过度包装/简历造假'标签；必须改成自己能掌控的具体数值或简化逻辑。"
+    },
+    {
+      "id": 7,
+      "question": "面试官考察技术深度时更关注什么？以消息队列为例怎么准备？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 7
+        }
+      ],
+      "gold_interval": [
+        1171.0,
+        1411.0
+      ],
+      "nugget": "更关注技术选型背后的思考逻辑而非代码实现细节；如MQ会问'为什么选RocketMQ而不是Kafka'这类场景决策问题；应准备选型优缺点、适用场景与Trade-off，展现工程思维。"
+    },
+    {
+      "id": 8,
+      "question": "怎么在面试中诱导面试官追问自己擅长的领域？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 8
+        }
+      ],
+      "gold_interval": [
+        1411.0,
+        1612.0
+      ],
+      "nugget": "通过语调调整和项目介绍重点来诱导：擅长的（如AI Coding）提高声量、多说，不熟的具体实现细节快速带过；引入特定技术点（分片上传、断点续传、分布式锁）埋钩子，让面试官DFS式追问已准备的内容。"
+    },
+    {
+      "id": 9,
+      "question": "大厂招聘的门槛和入职后的实际要求有什么落差？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 9
+        }
+      ],
+      "gold_interval": [
+        1612.0,
+        1757.0
+      ],
+      "nugget": "招聘流程严苛旨在筛选'看起来完美'的人，但入职后核心标准回归结果导向（是否按时解决问题、交付是否可用）；与面试前学了多久、是否手写每行代码无必然相关；可利用AI工具弥补技术短板。"
+    },
+    {
+      "id": 10,
+      "question": "曲线救国的实习路径具体怎么操作？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        215.8,
+        448.68
+      ],
+      "nugget": "大厂暑期实习潜力审核难通过；先申请小厂或中场积累一段真实实习履历，用这段经历作背书再去冲大厂暑期实习，通过率大幅提升、过程更轻松。"
+    },
+    {
+      "id": 11,
+      "question": "大学求职的关键时间节点有哪些？",
+      "category": "temporal",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 2
+        },
+        {
+          "video": "v2",
+          "index_type": "knowledge_note",
+          "segment_order": 5
+        }
+      ],
+      "gold_interval": [
+        215.8,
+        448.68
+      ],
+      "nugget": "秋招（大三暑假到大四上，8月初~12月）是最主要战场；秋招前有暑期实习（高转正率、可作秋招保底）；暑期实习前需在大二下/研一结束暑假沉淀或跳日常实习；春招（大四2月底~6月）只是兜底捡漏，难度大不宜抱太大期望。"
+    },
+    {
+      "id": 12,
+      "question": "计算机技术岗赛道从上到下怎么排？本科生该选什么？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 3
+        }
+      ],
+      "gold_interval": [
+        448.7,
+        653.81
+      ],
+      "nugget": "按技术上限/薪资从高到低：顶层AI基建、算法、搜广推；中层后端、AI应用开发（Agent）；底层速开安全、前端、运维、测试。本科生应放弃算法幻想（门槛极高需顶尖背景），聚焦后端或AI应用开发（岗位体量大、占七成）。"
+    },
+    {
+      "id": 13,
+      "question": "为什么作者说学校课程对计算机就业'完全没用'？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 4
+        },
+        {
+          "video": "v2",
+          "index_type": "knowledge_note",
+          "segment_order": 6
+        }
+      ],
+      "gold_interval": [
+        653.8,
+        847.21
+      ],
+      "nugget": "学校课程服务于保研/出国，与本科就业路线矛盾；互联网就业没人在意校内学了什么；跟学校课程学就业性价比极低（类比'蛙跳'出行）；应面向就业学习。同时点出学校将学生当统一管理对象、不关心个人未来的根本矛盾。"
+    },
+    {
+      "id": 14,
+      "question": "逃课自学要注意什么？如果被抓了怎么办？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 5
+        }
+      ],
+      "gold_interval": [
+        847.2,
+        1054.469
+      ],
+      "nugget": "绝对保密（不告诉辅导员和熟同学，因告知=转嫁风险）；低调不报备；用备用手机、签到脚本、替身室友、付费代课应对考勤；被抓风险可控，编合理理由、道歉认错、表面顺从即可，导员只关心别连累自己。"
+    },
+    {
+      "id": 15,
+      "question": "作者自己的求职经历是怎样的？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 6
+        }
+      ],
+      "gold_interval": [
+        1054.5,
+        1310.69
+      ],
+      "nugget": "作者大三下之前都在玩、零基础，大三下才确定路线速成；幸运找到速成方法拿到多个大厂Offer；但自认失去体验其他人生路线的机会，未来继续卷互联网大厂；分享目的是帮同类同学拥有选择权。"
+    },
+    {
+      "id": 16,
+      "question": "简历上什么内容最重要？学历、竞赛、绩点各是什么地位？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 7
+        }
+      ],
+      "gold_interval": [
+        1310.7,
+        1451.19
+      ],
+      "nugget": "实习远大于项目大于技术栈；面试官有实习先问实习、无实习问项目、再不行拷打八股；学历是刚性门槛但非通用；竞赛/开源/博客是边缘加分项；绩点/奖学金/英语/校奖基本没人在意、属凑简历；每周四次以上面试靠的是项目+专业技能而非这些。"
+    },
+    {
+      "id": 17,
+      "question": "作者为什么反对用烂大街的项目？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 8
+        }
+      ],
+      "gold_interval": [
+        1451.2,
+        1702.77
+      ],
+      "nugget": "烂大街项目（如点评）会让面试官失去兴趣，简历过筛难，面试沦为八股盛宴；只有华五以上九本/九硕在绝境下才可尝试；开源项目缺详细解析不适合速成；自研Web项目耗时间灵感；最有性价比是直接买成熟不烂大街的商业项目和文档。"
+    },
+    {
+      "id": 18,
+      "question": "八股应该怎么选、怎么背？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 9
+        }
+      ],
+      "gold_interval": [
+        1702.8,
+        1891.1
+      ],
+      "nugget": "八股是双方都无奈、资深前辈不爱问的；目的是考察基础+独立思考；好八股要既高频又标重点又透彻；不要背百科全书式全量；应在简历技术栈板块狠写自己会背的八股，引导面试官只问准备过的。"
+    },
+    {
+      "id": 19,
+      "question": "引导面试官失效时怎么办？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 10
+        }
+      ],
+      "gold_interval": [
+        1891.1,
+        2129.28
+      ],
+      "nugget": "面试官可能不上道、仍按题库提问；需进一步掌握深层内容，特别是项目典型问题牵引出的八股；因面试官追问八成九成源于简历或你回答的联想；根本思想是让面试官沉浸在你擅长的小领域内。"
+    },
+    {
+      "id": 20,
+      "question": "缓存击穿问题的本源逻辑是什么？怎么答出高分？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 11
+        }
+      ],
+      "gold_interval": [
+        2129.3,
+        2286.029
+      ],
+      "nugget": "60分答案：热点key过期瞬间大量请求打崩数据库；150分答案：对比互斥锁（分布式锁）与逻辑过期两种方案（一致性vs可用性权衡），点明本源是CP定理中可用性与一致性抉择，再结合项目场景（读多写少选逻辑过期）。"
+    },
+    {
+      "id": 21,
+      "question": "算法题在面试中是不是硬性门槛？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 12
+        }
+      ],
+      "gold_interval": [
+        2286.0,
+        2541.27
+      ],
+      "nugget": "算法是候选人太多而推出的固定筛选环节，工作中用不上；大厂有、小厂一般没有；难掌握需早准备；大部分情况考hot100+高频简单题；未来趋势转向AI Coding但当前窗口期必须面对。"
+    },
+    {
+      "id": 22,
+      "question": "混子视角怎么通关算法环节？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 13
+        }
+      ],
+      "gold_interval": [
+        2541.3,
+        2722.54
+      ],
+      "nugget": "算法是'通过性考试'目标及格而非高分；面试流程先考项目，算法难度取决于前面表现；掌握hot100原题+分板块肌肉记忆默写即可；做不出时嘴不停、多输出思路，边敲边说让面试官觉得懂思路。"
+    },
+    {
+      "id": 23,
+      "question": "面试时遇到完全不会的题怎么办？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 14
+        }
+      ],
+      "gold_interval": [
+        2722.5,
+        2890.954
+      ],
+      "nugget": "不要直接说不会、要争取；可主动请面试官换一种类型的题（实习生面试一般会给换）；作者百度/快手一面手撕没跑通仍拿Offer；面试本质是展示最好一面、传递信号，灵活变通提高通过率。"
+    },
+    {
+      "id": 24,
+      "question": "视频里有没有讲怎么做饭、怎么炒股？",
+      "category": "abstention",
+      "gold_chunks": [],
+      "gold_interval": null,
+      "nugget": "两个视频均未涉及做饭、炒股等内容，正确答案应为'没有讲到'或拒绝回答。"
+    },
+    {
+      "id": 25,
+      "question": "作者推荐用什么方式租房？",
+      "category": "temporal",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 5
+        }
+      ],
+      "gold_interval": [
+        847.2,
+        1054.469
+      ],
+      "nugget": "推荐社交平台找前同事离职转租的房子（老一辈严选、少踩坑）；中介平台某如虽贵但有兜底；作者自己住前同事转租的房子。此内容位于'逃课自学/租房'章节内。"
+    },
+    {
+      "id": 26,
+      "question": "怎么做到不焦虑地找实习？",
+      "category": "open_ended",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 3
+        },
+        {
+          "video": "v1",
+          "index_type": "knowledge_note",
+          "segment_order": 3
+        },
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 1
+        }
+      ],
+      "gold_interval": null,
+      "nugget": "视频结尾博主明确说'怎么做到不焦虑地找实习'问的人非常多、'我也不是很好回答'，未直接展开。但从'找实习是期末考而非高考'这一核心观点可合理引申出'不焦虑=抓主要矛盾、目标及格即可'。判定为 open_ended（合理引申可接受，不做幻觉/拒答硬判）。"
+    },
+    {
+      "id": 27,
+      "question": "什么是'搜索广告推荐'方向？在技术岗里地位如何？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 3
+        }
+      ],
+      "gold_interval": [
+        448.7,
+        653.81
+      ],
+      "nugget": "'搜广推'（搜索广告推荐）是技术岗顶层赛道之一，与AI基建、算法并列，技术上限和薪资最高但门槛极高；此题为同义改写测试（'搜索广告推荐'=原文'搜广推'）。"
+    },
+    {
+      "id": 28,
+      "question": "这两个视频的核心思想是什么？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {
+          "video": "v1",
+          "index_type": "chapter",
+          "segment_order": 1
+        },
+        {
+          "video": "v2",
+          "index_type": "chapter",
+          "segment_order": 1
+        }
+      ],
+      "gold_interval": null,
+      "nugget": "跨视频聚合：都主张'混子导向'的速成实习方法论——抓主要矛盾（项目+八股+面试技巧）、放弃次要努力，在两个月内通过策略性准备拿到大厂Offer，重结果轻过程。需综合两个视频的核心结论。"
+    },
+    {
+      "question": "Transformer 诞生之前，从 N-gram 到 LSTM 的技术路线遇到了哪些无法解决的问题？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 1
+        }
+      ],
+      "gold_interval": [
+        0.0,
+        134.0
+      ],
+      "nugget": "N-gram 只会统计词频、不懂语义；词向量把词映射为高维数字但仍需神经网络；前馈网络只能看固定长度、远距离看不到；RNN 有记忆但长期记忆差；LSTM 加了长期记忆通道和门控，但仍有两大问题：①必须串行逐 token 计算、无法并行导致长输入效率低；②距离远的两个 token 交换信息仍需经过中间 token 一步步传递。",
+      "id": 29
+    },
+    {
+      "question": "注意力机制（attention）最核心的思想是什么？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        134.0,
+        307.0
+      ],
+      "nugget": "让每个 token 都能直接查看其他所有 token，判断其他 token 对自己有多重要，然后按权重重点读取重要 token 的信息并融合，不再像 RNN 那样逐 token 串行传递信息；中间隔一个还是 100 个 token 都能直接建立联系。",
+      "id": 30
+    },
+    {
+      "question": "Q、K、V 三个向量分别代表什么含义？它们是怎么从词向量得到的？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 3
+        }
+      ],
+      "gold_interval": [
+        307.0,
+        600.0
+      ],
+      "nugget": "Q（query）表示'我想找什么'；K（key）表示'我这里大概有什么'用于和 Q 匹配；V（value）表示'我真正携带的信息'用于被读取。它们都是通过把原始词向量分别经过三次不同的线性变换得到的，变换参数由训练学习，无需手工设计。Q 与 K 做点积得到分数，越大越匹配，再经 softmax 转成权重，最后用权重加权 V 求和。",
+      "id": 31
+    },
+    {
+      "question": "为什么要用多头注意力？位置编码解决的是什么问题？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 4
+        }
+      ],
+      "gold_interval": [
+        600.0,
+        848.0
+      ],
+      "nugget": "一句话里同时存在指代、修饰、语法、语义等多种关系，一套 QKV 难以兼顾，所以用多组 QKV 并行计算（多头注意力，原始 Transformer 用 8 个头），让不同头关注不同关系，最后拼接结果。位置编码是因为并行计算丢失了 token 的先后顺序信息，需在词向量上叠加位置信息（原始用正弦余弦函数生成），word embedding 给语义、位置编码给顺序。",
+      "id": 32
+    },
+    {
+      "question": "前馈神经网络（FFN）和注意力机制的分工有什么不同？残差连接为什么能缓解梯度消失？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 5
+        }
+      ],
+      "gold_interval": [
+        848.0,
+        1148.0
+      ],
+      "nugget": "注意力负责让 token 之间交换信息（把线索拿回来），FFN 负责对每个 token 已有的信息做组合分析（思考加工），一个负责交流一个负责思考。残差连接把输入 X 直接加到输出上（Y=F(X)+X），为反向传播提供一条导数恒为 1 的捷径，即使 F 路径梯度被削弱也能继续前传，从而缓解深层网络的梯度消失问题。",
+      "id": 33
+    },
+    {
+      "question": "Transformer 里掩码自注意力（masked self-attention）和交叉注意力（cross-attention）分别在什么场景下使用？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 6
+        },
+        {
+          "video": "t1",
+          "index_type": "knowledge_note",
+          "segment_order": 8
+        }
+      ],
+      "gold_interval": [
+        1148.0,
+        1325.0
+      ],
+      "nugget": "掩码自注意力用于解码器（decoder）生成时：训练时正确答案已存在，为防止'偷看未来'，把后面位置注意力分数改成极小值、softmax 后权重趋近 0 实现遮罩，只能看自己和前面的 token。交叉注意力用于解码器读取编码器（encoder）内容：解码器拿自己的 Q 去查询编码器输出的 K 和 V，从而知道原文说了什么。",
+      "id": 34
+    },
+    {
+      "question": "按时间顺序，Transformer 视频是如何一步步引出各个机制的？（从自注意力到交叉注意力的演进脉络）",
+      "category": "aggregation",
+      "gold_chunks": [
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 2
+        },
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 3
+        },
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 4
+        },
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 5
+        },
+        {
+          "video": "t1",
+          "index_type": "chapter",
+          "segment_order": 6
+        }
+      ],
+      "gold_interval": null,
+      "nugget": "视频末尾整体回顾：LSTM 串行传递问题 → 让每个 token 直接查看其他 token（自注意力）→ token 需要 QKV 发起查询/匹配/传递信息 → 多关系需要多头注意力 → 并行丢顺序需要位置编码 → 信息拿回后需要 FFN 加工 → 网络深了需要残差连接 → 生成不能偷看未来需要掩码自注意力 → 翻译模型解码器要读编码器需要交叉注意力。",
+      "id": 35
+    },
+    {
+      "question": "Transformer 视频里有没有讲怎么训练一个具体的模型、或者怎么部署上线？",
+      "category": "abstention",
+      "gold_chunks": [],
+      "gold_interval": null,
+      "nugget": "视频只讲解 Transformer 的原理和架构组件，不涉及具体训练流程、代码实现或部署上线，正确答案应为'没有讲到'或拒绝回答。",
+      "id": 36
+    },
+    {
+      "question": "如果不做任何优化，生成式大模型每生成一个新 token 时为什么会重复计算？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t2",
+          "index_type": "chapter",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        135.0,
+        205.0
+      ],
+      "nugget": "每生成一个新 token，最笨的办法是把所有历史 token 重新送进模型，第一层重新算所有 token 的 QKV、重新做 attention 得到 O、再跑 FFN，第二层直到最后一层再来一遍；每生成一个 token 都要从头再来一遍，历史 token 的计算其实是重复的。",
+      "id": 37
+    },
+    {
+      "question": "KV Cache 的核心原理是什么？它是如何工作的？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t2",
+          "index_type": "chapter",
+          "segment_order": 3
+        }
+      ],
+      "gold_interval": [
+        205.0,
+        342.0
+      ],
+      "nugget": "第一次处理历史 token 时，把每一层产生的 K 和 V 保存下来；新 token 到来后，只计算新 token 自己的 Q/K/V，用新 token 的 Q 去查询该层已缓存的历史 K，再读取对应的历史 V 加权求和得到新 token 的 O，只需为新 token 跑一次 FFN。历史 token 不再重新穿过整个 Transformer，大幅减少重复计算（空间换时间）。",
+      "id": 38
+    },
+    {
+      "question": "为什么 KV Cache 只缓存 K 和 V，而不缓存 Q？为什么不缓存注意力输出 O？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t2",
+          "index_type": "chapter",
+          "segment_order": 4
+        }
+      ],
+      "gold_interval": [
+        342.0,
+        467.0
+      ],
+      "nugget": "Q 是当前 token 发起查询时的一次性用品，算出 O 后任务就完成，未来没有谁会再拿旧 Q 查询一次，用完可扔；K 和 V 代表可供未来匹配和读取的信息，有复用价值所以要留。O 是特定 token 站在自己查询视角得到的聚合结果，而新 token 需要的是原始的 K 和 V 来独立计算自己的注意力权重，所以缓存的是 attention 计算之前的 K 和 V 而不是 O。",
+      "id": 39
+    },
+    {
+      "question": "为什么说 KV Cache 靠的是'掩码自注意力规定历史 token 看不到未来'这一前提？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t2",
+          "index_type": "chapter",
+          "segment_order": 3
+        },
+        {
+          "video": "t2",
+          "index_type": "knowledge_note",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        205.0,
+        342.0
+      ],
+      "nugget": "生成式大模型用掩码自注意力，每个 token 只能看到自己和前面的内容、看不到后面，所以新 token（如'鹦鹉'）出现后不会改变历史 token（如'虎皮'）原本能看到的输入关系，历史 token 的 attention 结果 O 和 FFN 结果都不变，因此可以被缓存复用。",
+      "id": 40
+    },
+    {
+      "question": "KV Cache 能省下哪些计算？它又带来了什么新的局限？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {
+          "video": "t2",
+          "index_type": "chapter",
+          "segment_order": 5
+        }
+      ],
+      "gold_interval": [
+        467.0,
+        769.0
+      ],
+      "nugget": "省下的不仅是历史 token 的 K/V 线性变换，还包括历史 token 的 Q 不用重算、attention 不用重算、O 不用重算、FFN 不用重算、甚至后面几十层的整条计算路径都不用重跑，真正需要完整穿过几十层 Transformer 的只有新 token。局限是缓存爆炸（每层都有 KV Cache，几十上百层后百万上下文存储空间庞大）且计算量仍巨大（两两 token 注意力计算仍天文数字），光有 KV Cache 还不够。",
+      "id": 41
+    },
+    {
+      "question": "KV Cache 视频里有没有讲 Prompt Cache 和它是什么关系？",
+      "category": "open_ended",
+      "gold_chunks": [
+        {
+          "video": "t2",
+          "index_type": "chapter",
+          "segment_order": 5
+        }
+      ],
+      "gold_interval": [
+        467.0,
+        769.0
+      ],
+      "nugget": "KV Cache 视频结尾只预告'下一期来揭晓形形色色的注意力计算'，未直接讲 Prompt Cache；但结尾提到'光有 KV Cache 还不够，需要新办法'，可为下一期 Prompt Cache 视频埋下伏笔。判定为 open_ended（合理引申可接受）。",
+      "id": 42
+    },
+    {
+      "question": "Prompt Cache（前缀缓存）解决的是什么问题？它的本质是什么？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t3",
+          "index_type": "chapter",
+          "segment_order": 2
+        },
+        {
+          "video": "t3",
+          "index_type": "knowledge_note",
+          "segment_order": 1
+        }
+      ],
+      "gold_interval": [
+        63.0,
+        187.0
+      ],
+      "nugget": "解决跨请求的重复计算：多次请求中系统提示词、饲养手册等前缀部分一字不差，但每次都要从头重新计算一遍 KV。本质是 KV Cache 的跨请求版本，把相同前缀的 KV 跨请求保存下来、下次直接复用，缓存的是这段文字算出来的 K 和 V 而非文字本身。",
+      "id": 43
+    },
+    {
+      "question": "为什么 Prompt Cache 只能缓存'前缀'，而不能缓存中间的某一段？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t3",
+          "index_type": "chapter",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        63.0,
+        187.0
+      ],
+      "nugget": "因为因果（掩码）注意力下，一个 token 的 K/V 只取决于它自己及前面所有 token，后面内容影响不到它；只要两次请求开头部分一字不差，前缀的 K/V 就完全相同。若中间某个 token 变了一个字，从那个位置往后的所有缓存全部作废，所以只能命中'从第一个 token 开始完全相同'的那段前缀。",
+      "id": 44
+    },
+    {
+      "question": "Prompt Cache 和 KV Cache 的联系和区别是什么？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {
+          "video": "t3",
+          "index_type": "chapter",
+          "segment_order": 3
+        }
+      ],
+      "gold_interval": [
+        187.0,
+        249.0
+      ],
+      "nugget": "联系：缓存的是同一种东西——每一层历史 token 的 K 和 V。区别有三点：①作用范围不同，KV Cache 管一次请求内部（生成第 8 个 token 复用前 7 个结果），Prompt Cache 管不同请求之间（复用上次请求开头）；②省的地方不同，KV Cache 省 decode 让吐字更快，Prompt Cache 省 prefill 让首字更快；③谁来管怎么收费不同，KV Cache 是推理引擎内部事用户无感，Prompt Cache 要服务器存一段时间、是厂商明码标价的功能。",
+      "id": 45
+    },
+    {
+      "question": "在 Agent 开发中，为了让 Prompt Cache 命中率最大化，视频给了哪几条实践建议？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t3",
+          "index_type": "chapter",
+          "segment_order": 4
+        }
+      ],
+      "gold_interval": [
+        249.0,
+        507.0
+      ],
+      "nugget": "四条建议：①拼接后靠前的部分（系统提示词/工具定义/历史消息）每次保持完全一致，系统提示词里不要塞用户 id、随机数、时间戳等每次变的内容；②工具定义不要动（它是前缀地基，顺序变会导致缓存全部失效，列表要保持稳定）；③历史消息只追加不修改、不要做滑动窗口式裁剪；④上下文压缩要想清楚代价、不要太频繁，攒到一定长度再做一次大压缩并保持新前缀稳定。",
+      "id": 46
+    },
+    {
+      "question": "为什么'上下文短一点'不一定更省钱？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t3",
+          "index_type": "chapter",
+          "segment_order": 4
+        },
+        {
+          "video": "t3",
+          "index_type": "knowledge_note",
+          "segment_order": 10
+        }
+      ],
+      "gold_interval": [
+        249.0,
+        507.0
+      ],
+      "nugget": "作者曾用滑动窗口截断超长工具参数/结果以缩短上下文，结果前缀不断失效、缓存命中率低、账单反而高；取消裁剪后上下文虽更长，但绝大部分命中缓存，实际花费反而下降。因为前缀稳住了，长一点反而更便宜。",
+      "id": 47
+    },
+    {
+      "question": "Prompt Cache 视频里有没有讲如何量化模型、或者如何做模型蒸馏压缩？",
+      "category": "abstention",
+      "gold_chunks": [],
+      "gold_interval": null,
+      "nugget": "视频只讲 Prompt Cache 的原理和 Agent 开发中提升缓存命中率的实践，不涉及模型量化、蒸馏或压缩，正确答案应为'没有讲到'或拒绝回答。",
+      "id": 48
+    },
+    {
+      "question": "为什么上下文越长，大模型越容易'降智'（犯糊涂）？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 1
+        }
+      ],
+      "gold_interval": [
+        0.0,
+        116.0
+      ],
+      "nugget": "注意力计算量随 token 数量平方增长（10 个 token 两两匹配 100 次，100 万 token 就是 1 万亿次，还只是一层一个头），且 KV Cache 随上下文增长越来越大直到显存装不下；省钱的技术大多不是白省，压缩会丢信息、挑着看可能漏掉关键信息，上下文越长需要压缩和筛选越多、漏掉关键信息概率越大。",
+      "id": 49
+    },
+    {
+      "question": "预填充（prefill）和解码（decode）两个阶段分别做什么？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 2
+        }
+      ],
+      "gold_interval": [
+        116.0,
+        218.0
+      ],
+      "nugget": "prefill（读题）：所有 token 一起冲进 Transformer，每一层给每个 token 算出该层自己的 QKV，一口气读完；decode（写答案）：一个 token 一个 token 往外生成，因为第二个 token 写什么要等第一个写出来才知道，只能逐字来。KV Cache 在 prefill 时把每层 K/V 存起来，decode 时只算新 token 直接查缓存。",
+      "id": 50
+    },
+    {
+      "question": "MHA、MQA、GQA 三者有什么区别？它们解决的是什么问题？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 3
+        }
+      ],
+      "gold_interval": [
+        218.0,
+        420.0
+      ],
+      "nugget": "解决 KV 副本太多的问题（减少缓存的套数）。MHA（多头注意力）每个头配一套独立 KV，最豪华但最占地方；MQA（多头查询注意力）所有头共享一套 KV，砍得狠、省显存但可能损失表达能力；GQA（分组查询注意力）是折中，几个头一组共用一套 KV，在性能和效率间平衡。三者砍的都是 KV 的份数。",
+      "id": 51
+    },
+    {
+      "question": "MLA（多头潜在注意力）是如何压缩 KV 的？它和 MQA 有什么本质区别？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 4
+        }
+      ],
+      "gold_interval": [
+        420.0,
+        600.0
+      ],
+      "nugget": "MLA 用训练出来的线性变换把 token 的向量压成一个很短的向量（latent 潜在表示），缓存里只存这个短向量；使用时再用一组训练出来的线性变换把短向量重新展开成各头需要的 K 和 V，每个头有专属展开方式。与 MQA 的区别：MQA 是所有头被迫读取同一份 KV 结果雷同，MLA 是共用同一源头但每个头按自己方式解读，压缩和展开的变换是跟模型一起训练的，能自己学会保留最有用的信息，效果不比传统 MHA 差太多。",
+      "id": 52
+    },
+    {
+      "question": "DSA（深度稀疏注意力）和 CSA（压缩稀疏注意力）分别如何减少计算量？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 5
+        },
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 6
+        }
+      ],
+      "gold_interval": [
+        600.0,
+        848.0
+      ],
+      "nugget": "DSA 用轻量级检索器（Indexer）先给所有历史位置快速打分初筛，只对 Top-K 高分位置做精确注意力计算（先初筛再精算），Indexer 学的是相关性而非位置、关键是召回率宁可多抓不漏。CSA 在 DSA 基础上先压缩：把连续多个 token 合并成一个压缩条目（Compress Entry），让候选从 100 万降到 25 万，再让 Indexer 挑选，先压缩历史再稀疏筛选。两者区别：MLA 是横着压（把缓存压窄），CSA 是竖着压（把历史压短）。",
+      "id": 53
+    },
+    {
+      "question": "按时间顺序，MHA 视频是如何从 KV Cache 一步步引出 MQA、GQA、MLA、DSA、CSA 这一整套技术的？",
+      "category": "aggregation",
+      "gold_chunks": [
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 3
+        },
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 4
+        },
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 5
+        },
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 6
+        }
+      ],
+      "gold_interval": null,
+      "nugget": "视频末尾串联：每生成 token 若历史 KV 都重算太浪费 → KV Cache 算过的别再算 → 历史 KV 缓存越来越大 → MQA/GQA 让多头共用 KV 少存几套 → 每 token 要存的信息仍多 → MLA 压一压让每个存小一点 → 每 token 已瘦但历史有 100 万总量仍大 → DSA 别全看先初筛挑重要的 → 初筛候选仍 100 万 → CSA 先把历史压短再挑着看。",
+      "id": 54
+    },
+    {
+      "question": "MLA 和 CSA 都涉及'压缩'，它们的压缩方向有什么区别？",
+      "category": "retrieval",
+      "gold_chunks": [
+        {
+          "video": "t4",
+          "index_type": "chapter",
+          "segment_order": 6
+        }
+      ],
+      "gold_interval": [
+        727.0,
+        848.0
+      ],
+      "nugget": "把历史缓存想象成一张大表格：MLA 是横着压（每个 token 原来很宽、压窄），让每个 token 存的信息变少；CSA 是竖着压（原来 100 万行、多个位置合并成一行），让历史位置数变少。一个压窄缓存、一个压短历史。",
+      "id": 55
+    }
+  ]
+}

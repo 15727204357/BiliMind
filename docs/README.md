@@ -1,0 +1,16 @@
+# BiliMind 文档
+
+> AI 视频总结与知识库工具：B 站 / YouTube / 本地视频 → 转写 → 摘要 → 知识笔记 → 知识库。
+
+## 文档索引
+
+| 文档 | 内容 | 适用对象 |
+|------|------|----------|
+| [Skills 安装说明](skills/README.md) | 给 AI / Agent 阅读的 skill 安装、验证、更新与命令选择 | Agent / 使用者 |
+| [CLI 使用指南](cli.md) | `bilimind` 命令行完整用法：命令参考、输出格式、服务生命周期、环境变量、常见问题 | Agent / 脚本 / 开发者 |
+| [配置说明](configuration.md) | 环境变量全量表、配置优先级、settings.json 说明 | 普通用户 / 部署者 |
+
+## 相关资源
+- 桌面端：Windows / macOS，应用内自动更新
+- CLI 包：npm 上发布为 `bilimind`（`npx bilimind` / `npm i -g bilimind`）
+- 问题反馈：[GitHub Issues](https://github.com/15727204357/BiliMind/issues)
