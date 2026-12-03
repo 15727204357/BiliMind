@@ -2,7 +2,7 @@
   <img src="docs/pic/banner.svg" alt="BiliMind" width="720">
   <p><strong>把长视频变成能直接阅读、追问和复习的学习材料。</strong></p>
   <p>B 站 · YouTube · 本地视频</p>
-  <p><a href="#快速开始">快速开始</a> · <a href="#界面预览">界面预览</a> · <a href="#cli-与-agent-skill">CLI 与 Agent Skill</a> · <a href="#文档">文档</a></p>
+  <p><a href="#快速开始">快速开始</a> · <a href="#界面预览">界面预览</a></p>
 </div>
 
 BiliMind 面向没有时间看完长教程和录屏的人。导入视频后，先扫一遍知识卡片，点开需要的章节读完整笔记。遇到没懂的地方，选中文字直接问。需要核对时，再打开对应的转写、截图或原片。
@@ -30,50 +30,24 @@ BiliMind 面向没有时间看完长教程和录屏的人。导入视频后，�
 
 ## 快速开始
 
-### 桌面端
-
-1. 从 [GitHub Releases](https://github.com/15727204357/BiliMind/releases) 下载 Windows 或 macOS 安装包。
-2. 在设置页配置转写和语言模型。要生成视觉理解型图文笔记，可另行配置视觉模型。
-3. 粘贴 B 站或 YouTube 链接，或导入本地视频。B 站登录可用桌面端内置的扫码功能。
-
-笔记、任务和知识库索引保存在本机。使用云端转写、文本或视觉模型时，对应的音频、文本或画面会按配置发给所选服务商。
-
-### 从源码运行
-
-需要 Python 3.12、Node.js 22.12+ 和 `uv`。需要处理本地视频或抽帧时，请确保系统能找到 FFmpeg。
+启动 Docker 后，在项目根目录构建镜像并运行容器。镜像包含 Web 界面和 FFmpeg。
 
 ```bash
-uv sync --python 3.12 --all-packages
-npm ci --prefix apps/desktop
-npm run dev
+docker build -t bilimind:local .
+docker run -d --name bilimind \
+  -p 127.0.0.1:3838:3838 \
+  -v bilimind-data:/data \
+  bilimind:local
 ```
 
-要在浏览器查看服务内置的界面，可以先运行 `npm run build:web`，再按[配置文档](docs/configuration.md)启动服务。
-
-## CLI 与 Agent Skill
-
-桌面端运行时，CLI 可以复用其任务和配置。独立使用时先运行 `bilimind env setup`，再用 `bilimind --setting` 配置服务。
+在浏览器打开 [http://localhost:3838](http://localhost:3838)。首次进入时，从容器读取访问密钥，并把 `access_token` 的值填入页面。
 
 ```bash
-npm install -g bilimind
-bilimind summarize "https://www.bilibili.com/video/BV1xxxx"
-bilimind brief "https://www.bilibili.com/video/BV1xxxx"
-bilimind transcribe ./tutorial.mp4 --output transcript.txt
+docker exec bilimind cat /data/auth.json
 ```
 
-Codex、Claude、Cursor 等 Agent 可安装仓库内的 Skill：
+在设置页配置转写和语言模型，再粘贴 B 站或 YouTube 视频链接。需要识别关键画面的图文笔记可以另行配置视觉模型。笔记、任务和索引保存在本机的 `bilimind-data` 数据卷。
 
-```bash
-npx skills add https://github.com/15727204357/BiliMind --skill bilimind-video-understanding
-```
-
-## 文档
-
-| 文档 | 内容 |
-| --- | --- |
-| [CLI 使用指南](docs/cli.md) | 命令、输出格式和独立环境 |
-| [Agent Skill](docs/skills/README.md) | 安装、更新与调用 |
-| [配置说明](docs/configuration.md) | 模型服务、环境变量和部署 |
-| [文档索引](docs/README.md) | 其他使用资料 |
+模型服务、环境变量和部署设置见[配置说明](docs/configuration.md)。
 
 问题和建议欢迎提交到 [GitHub Issues](https://github.com/15727204357/BiliMind/issues)。项目采用 [MIT License](LICENSE)。
