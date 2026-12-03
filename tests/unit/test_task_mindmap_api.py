@@ -197,18 +197,23 @@ def test_get_task_visual_evidence_returns_ready_payload(tmp_path: Path) -> None:
     record = create_completed_task(repository, tmp_path)
     visual_dir = tmp_path / "visual"
     visual_dir.mkdir()
-    note_path = visual_dir / "visual_note.md"
-    note_path.write_text("## 图文笔记素材\n\n截图", encoding="utf-8")
+    note_path = visual_dir / "visual_enhanced_note.md"
+    note_path.write_text(
+        "# 笔记\n\n![截图](visual://f0001)\n\n![截图](frames/f0003.jpg)\n\n```md\n![素材](visual://f0002)\n```\n",
+        encoding="utf-8",
+    )
     context_path = visual_dir / "visual_context.json"
-    context_path.write_text(json.dumps({"status": "ready", "frame_count": 1, "observations": []}), encoding="utf-8")
+    context_path.write_text(
+        json.dumps({"status": "ready", "frame_count": 3, "insert_count": 3, "observations": []}), encoding="utf-8",
+    )
     repository.save_result(
         record.task_id,
         record.result.model_copy(
             update={
                 "visual_note_status": "ready",
-                "visual_note_artifact_path": str(note_path),
-                "visual_frame_count": 1,
-                "artifacts": {**record.result.artifacts, "visual_note_path": str(note_path), "visual_context_path": str(context_path)},
+                "visual_enhanced_note_artifact_path": str(note_path),
+                "visual_frame_count": 3,
+                "artifacts": {**record.result.artifacts, "visual_context_path": str(context_path)},
             }
         ),
     )
@@ -217,7 +222,8 @@ def test_get_task_visual_evidence_returns_ready_payload(tmp_path: Path) -> None:
     response = get_task_visual_evidence(record.task_id)
 
     assert response.status == "ready"
-    assert response.frame_count == 1
+    assert response.frame_count == 3
+    assert response.insert_count == response.context["insert_count"] == 2
     assert "截图" in response.visual_note_markdown
 
 

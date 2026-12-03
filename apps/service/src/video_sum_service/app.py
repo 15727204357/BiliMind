@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -30,6 +30,7 @@ from video_sum_service.repository import SqliteTaskRepository
 from video_sum_service.knowledge.job_coordinator import KnowledgeJobCoordinator
 from video_sum_service.routers.system import router as system_router
 from video_sum_service.routers.knowledge import router as knowledge_router
+from video_sum_service.routers.tasks import get_task_visual_evidence as read_task_visual_evidence
 from video_sum_service.routers.tasks import router as tasks_router
 from video_sum_service.routers.videos import router as videos_router
 from video_sum_service.runtime_support import (
@@ -477,29 +478,7 @@ def generate_task_mindmap(task_id: str, force: bool = False) -> TaskMindMapRespo
 
 
 def get_task_visual_evidence(task_id: str) -> TaskVisualEvidenceResponse:
-    task_store: SqliteTaskRepository = app.state.task_repository
-    record = task_store.get_task(task_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Task not found.")
-    result = record.result
-    if result is None:
-        return TaskVisualEvidenceResponse(task_id=task_id, status="idle")
-
-    context_path = result.artifacts.get("visual_context_path")
-    context = load_visual_context(context_path) if context_path else None
-    note_path = result.visual_enhanced_note_artifact_path or result.visual_note_artifact_path or result.artifacts.get("visual_enhanced_note_path") or result.artifacts.get("visual_note_path")
-    return TaskVisualEvidenceResponse(
-        task_id=task_id,
-        mode=str(context.get("mode") if context else "text"),
-        status=result.visual_note_status or (str(context.get("status")) if context else "idle"),
-        error_message=result.visual_note_error_message,
-        updated_at=result.visual_note_updated_at,
-        frame_count=result.visual_frame_count,
-        insert_count=int(context.get("insert_count") or 0) if context else 0,
-        visual_note_markdown=load_visual_note_markdown(note_path),
-        enhanced_note_markdown=load_visual_note_markdown(note_path),
-        context=context,
-    )
+    return read_task_visual_evidence(task_id, Request({"type": "http", "app": app}))
 
 
 def generate_task_visual_evidence(task_id: str, force: bool = False, mode: str | None = None) -> TaskVisualEvidenceResponse:

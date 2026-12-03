@@ -16,6 +16,9 @@ from video_sum_core.errors import (
 from video_sum_core.models.tasks import InputType, TaskInput, TaskResult
 from video_sum_core.pipeline.base import PipelineContext
 from video_sum_core.pipeline.real import PipelineSettings, RealPipelineRunner
+from video_sum_core.pipeline.visual_sampling import (
+    THUMBNAIL_HEIGHT, THUMBNAIL_WIDTH, FrameQuality, frame_quality, transcript_retry_time,
+)
 
 
 def _build_runner() -> RealPipelineRunner:
@@ -1235,6 +1238,19 @@ def test_export_transcript_snapshot_creates_resummary_artifacts(tmp_path: Path) 
     assert summary_payload["segments"][0]["text"] == "第一条"
 
 
+def _visual_candidate(directory: Path, timestamp: float) -> dict[str, object]:
+    image = directory / "f0001.jpg"
+    image.write_bytes(b"image")
+    minutes, seconds = divmod(int(timestamp), 60)
+    return {
+        "frame_id": "f0001",
+        "timestamp_seconds": timestamp,
+        "timestamp": f"{minutes:02d}:{seconds:02d}",
+        "_absolute_path": str(image),
+        "_analysis_absolute_path": str(image),
+        "_quality": FrameQuality(bytes(THUMBNAIL_WIDTH * THUMBNAIL_HEIGHT), 100),
+    }
+
 def test_visual_frame_insert_mode_composes_note_without_vlm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runner = RealPipelineRunner(PipelineSettings(tasks_dir=tmp_path, visual_note_mode="frame_insert"))
     source = tmp_path / "source.mp4"
@@ -1251,6 +1267,12 @@ def test_visual_frame_insert_mode_composes_note_without_vlm(tmp_path: Path, monk
             "planner": "test",
             "keyframes": [
                 {
+                    "timestamp_seconds": 0.0,
+                    "anchor_heading": "截图失败的小节",
+                    "caption_hint": "这一帧未能抽出。",
+                    "priority": 0.99,
+                },
+                {
                     "timestamp_seconds": 12.0,
                     "anchor_heading": "主题",
                     "concept": "主题",
@@ -1262,24 +1284,10 @@ def test_visual_frame_insert_mode_composes_note_without_vlm(tmp_path: Path, monk
             ],
         },
     )
-    monkeypatch.setattr(
-        runner,
-        "_extract_visual_frames",
-        lambda source_path, timestamps, frames_dir: (
-            [
-                {
-                    "frame_id": "f0001",
-                    "timestamp_seconds": 12.0,
-                    "timestamp": "00:12",
-                    "file_name": "f0001.jpg",
-                    "image_path": "frames/f0001.jpg",
-                    "_absolute_path": str(frames_dir / "f0001.jpg"),
-                    "sha256": "abc",
-                }
-            ],
-            [],
-        ),
-    )
+    def fake_extract(source_path, timestamps, frames_dir, **kwargs):
+        return ([_visual_candidate(frames_dir, 12.0)] if 12.0 in timestamps else [], [])
+
+    monkeypatch.setattr(runner, "_extract_visual_frames", fake_extract)
 
     def fail_describe(*args, **kwargs):
         nonlocal describe_called
@@ -1304,8 +1312,8 @@ def test_visual_frame_insert_mode_composes_note_without_vlm(tmp_path: Path, monk
     assert context["mode"] == "frame_insert"
     assert context["insert_count"] == 1
     assert "visual://f0001" in markdown
-    assert "结合截图理解主题。" in markdown
-    assert "> 结合截图理解主题。" in markdown
+    assert "00:12 视频截图" in markdown
+    assert "结合截图理解主题。" not in markdown
     assert "## 图文笔记素材" not in markdown
     assert not describe_called
 
@@ -1338,7 +1346,10 @@ def test_visual_evidence_force_rebuild_clears_previous_artifacts(tmp_path: Path,
     assert not stale_frame.exists()
 
 
-def test_visual_vlm_integrated_mode_uses_observations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("allow_retry_match", [True, False])
+def test_visual_vlm_integrated_mode_uses_observations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, allow_retry_match: bool,
+) -> None:
     runner = RealPipelineRunner(PipelineSettings(tasks_dir=tmp_path, visual_note_mode="vlm_integrated"))
     source = tmp_path / "source.mp4"
     source.write_bytes(b"video")
@@ -1365,43 +1376,26 @@ def test_visual_vlm_integrated_mode_uses_observations(tmp_path: Path, monkeypatc
             ],
         },
     )
-    monkeypatch.setattr(
-        runner,
-        "_extract_visual_frames",
-        lambda source_path, timestamps, frames_dir: (
-            [
-                {
-                    "frame_id": "f0001",
-                    "timestamp_seconds": 42.0,
-                    "timestamp": "00:42",
-                    "file_name": "f0001.jpg",
-                    "image_path": "frames/f0001.jpg",
-                    "_absolute_path": str(frames_dir / "f0001.jpg"),
-                    "sha256": "abc",
-                }
-            ],
-            [],
-        ),
-    )
+    def fake_extract(source_path, timestamps, frames_dir, **kwargs):
+        return [_visual_candidate(frames_dir, timestamps[0])], []
+
+    monkeypatch.setattr(runner, "_extract_visual_frames", fake_extract)
     monkeypatch.setattr(runner, "_visual_llm_available", lambda: True)
 
-    def fake_describe(*args, **kwargs):
+    def fake_request(content, **kwargs):
         nonlocal describe_called
         describe_called = True
-        return [
-            {
-                "frame_id": "f0001",
-                "timestamp_seconds": 42.0,
-                "caption": "模型解析的结构图",
-                "semantic_summary": "图中展示三层任务链。",
-                "key_facts": ["这张结构图说明任务链如何串联。"],
-                "should_insert": True,
-                "importance": 0.9,
-                "suggested_anchor": "任务链",
-            }
-        ]
+        accepted = allow_retry_match and "01:05" in content[1]["text"]
+        assert "目标小节：任务链" in content[0]["text"]
+        answer = {"frames": [
+            {"frame_id": "f9999", "caption": "未知图片", "should_insert": True, "importance": 1,
+             "visual_type": "diagram", "key_facts": ["无法绑定到候选图片"]},
+            {"frame_id": "f0001", "caption": "模型解析的结构图", "should_insert": accepted, "importance": 0.99,
+             "visual_type": "diagram", "key_facts": ["这张结构图说明任务链如何串联。"]},
+        ]}
+        return {"choices": [{"message": {"content": json.dumps(answer)}}]}
 
-    monkeypatch.setattr(runner, "_describe_visual_frames", fake_describe)
+    monkeypatch.setattr(runner, "_request_visual_observations", fake_request)
 
     context, note_path, _ = runner.build_and_export_visual_evidence(
         task_id="task-vlm",
@@ -1410,6 +1404,7 @@ def test_visual_vlm_integrated_mode_uses_observations(tmp_path: Path, monkeypatc
         result=TaskResult(
             knowledge_note_markdown="# 任务链\n\n正文段落。",
             timeline=[{"title": "任务链", "start": 42.0, "summary": "章节摘要"}],
+            segments=[{"start": 65.0, "text": "三层任务链的演示"}],
         ),
         mode="vlm_integrated",
     )
@@ -1417,11 +1412,43 @@ def test_visual_vlm_integrated_mode_uses_observations(tmp_path: Path, monkeypatc
     markdown = note_path.read_text(encoding="utf-8")
     assert describe_called
     assert context["mode"] == "vlm_integrated"
-    assert context["insert_count"] == 1
-    assert "模型解析的结构图" in markdown
-    assert "这张结构图说明任务链如何串联。" in markdown
-    assert "visual://f0001" in markdown
+    assert context["sampling"]["groups"][0]["rounds"][1]["requested_seconds"] == [65.0, 63.0, 67.0]
+    assert context["insert_count"] == int(allow_retry_match)
+    assert context["sampling"]["gallery_only"] is not allow_retry_match
+    assert context["frame_count"] == 1
+    if allow_retry_match:
+        assert "01:05 模型解析的结构图" in markdown
+        assert "这张结构图说明任务链如何串联。" in markdown
+        assert "visual://f0001" in markdown
+    else:
+        assert markdown == "# 任务链\n\n正文段落。"
+        assert context["observations"][0]["timestamp_seconds"] == 42.0
 
+
+def test_visual_retry_waits_until_comparison_is_visible_in_the_transcript() -> None:
+    segments = [
+        {"start": 2.0, "text": "MHA MQA GQA 是标题"},
+        {"start": 28.0, "text": "缓存不断增加"},
+        {"start": 100.0, "text": "MHA 一头一套"},
+        {"start": 103.0, "text": "MQA 全体共享"},
+        {"start": 106.0, "text": "GQA 按组共享"},
+        {"start": 140.0, "text": "MHA MQA GQA 总结"},
+    ]
+    assert transcript_retry_time(28.0, "MHA vs MQA vs GQA", segments, [10.0, 130.0]) == (
+        106.0, 10.0, 130.0, True,
+    )
+
+def test_visual_screen_filters_black_frames_and_merges_small_pixel_changes() -> None:
+    header = f"P5\n{THUMBNAIL_WIDTH} {THUMBNAIL_HEIGHT}\n255\n".encode()
+    pixels = bytes(THUMBNAIL_WIDTH * THUMBNAIL_HEIGHT)
+    assert frame_quality(header + pixels) is None
+    stripes = bytes(60 if index % 16 < 8 else 220 for index in range(len(pixels)))
+    frame = frame_quality(header + stripes)
+    same_slide = frame_quality(header + bytes(level + 2 for level in stripes))
+    different = frame_quality(header + stripes[8:] + stripes[:8])
+    assert frame and same_slide and different
+    assert frame.resembles(same_slide)
+    assert not frame.resembles(different)
 
 def test_visual_keyframe_plan_prefers_llm_selected_timestamps(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     runner = RealPipelineRunner(
@@ -1457,22 +1484,9 @@ def test_visual_keyframe_plan_prefers_llm_selected_timestamps(tmp_path: Path, mo
         },
     )
 
-    def fake_extract(source_path, timestamps, frames_dir):
+    def fake_extract(source_path, timestamps, frames_dir, **kwargs):
         captured_timestamps.extend(timestamps)
-        return (
-            [
-                {
-                    "frame_id": "f0001",
-                    "timestamp_seconds": float(timestamps[0]),
-                    "timestamp": "01:28",
-                    "file_name": "f0001.jpg",
-                    "image_path": "frames/f0001.jpg",
-                    "_absolute_path": str(frames_dir / "f0001.jpg"),
-                    "sha256": "abc",
-                }
-            ],
-            [],
-        )
+        return [_visual_candidate(frames_dir, timestamps[0])], []
 
     monkeypatch.setattr(runner, "_extract_visual_frames", fake_extract)
 
@@ -1487,9 +1501,9 @@ def test_visual_keyframe_plan_prefers_llm_selected_timestamps(tmp_path: Path, mo
         mode="frame_insert",
     )
 
-    assert captured_timestamps == [88.0]
+    assert captured_timestamps == [88.0, 86.0, 90.0, 83.0, 93.0]
     assert context["insert_count"] == 1
-    assert "截图展示了配置入口。" in note_path.read_text(encoding="utf-8")
+    assert "01:28 视频截图" in note_path.read_text(encoding="utf-8")
     plan_path = tmp_path / "task-plan" / "visual_evidence" / "visual_keyframe_plan.json"
     assert json.loads(plan_path.read_text(encoding="utf-8"))["planner"] == "llm"
 
@@ -1533,6 +1547,7 @@ def test_visual_frame_planning_prompt_renders_default_variables(tmp_path: Path, 
             overview="概览",
             knowledge_note_markdown="# 关键设置\n\n正文",
             timeline=[{"title": "关键设置", "start": 12.0, "summary": "章节摘要"}],
+            segments=[{"start": 14.0, "end": 16.0, "text": "打开高级设置"}],
         ),
         "frame_insert",
     )
@@ -1541,6 +1556,7 @@ def test_visual_frame_planning_prompt_renders_default_variables(tmp_path: Path, 
     assert "{max_frames}" not in captured_prompt
     assert "最多选择 4 张" in captured_prompt
     assert '"start": 12.0' in captured_prompt
+    assert '"start": 14.0, "text": "打开高级设置"' in captured_prompt
 
 
 def test_visual_keyframe_plan_accepts_legacy_frames_schema(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1643,20 +1659,50 @@ def test_long_knowledge_note_uses_all_sections_and_falls_back_per_window(tmp_pat
 
 def test_visual_note_keeps_body_and_places_frames_in_their_sections(tmp_path: Path) -> None:
     runner = RealPipelineRunner(PipelineSettings(tasks_dir=tmp_path))
-    base = "# 教程\n\n## 概念\n\n概念正文\n\n```md\n## 伪标题\n```\n\n## 实践\n\n保留限制条件"
+    base = "# 教程\n\n## 一、概念\n\n概念正文\n\n```md\n## 伪标题\n```\n\n## 实践\n\n保留限制条件"
     inserts = {
         "insertions": [
             {"anchor_heading": "实践", "markdown_image": "visual://practice"},
             {"anchor_heading": "伪标题", "markdown_image": "visual://unmatched"},
-            {"anchor_heading": "概念", "markdown_image": "visual://concept"},
+            {"anchor_heading": "概念", "markdown_image": "visual://concept", "timestamp_seconds": 20},
+            {"anchor_heading": "概念", "markdown_image": "visual://setup", "timestamp_seconds": 10},
+            {"anchor_heading": "概念", "markdown_image": "visual://overflow", "timestamp_seconds": 5},
         ],
     }
     note = runner._compose_visual_enhanced_note(
         title="教程", result=TaskResult(knowledge_note_markdown=base),
         observations=[], insert_plan=inserts, mode="frame_insert",
     )
-    assert note.index("visual://concept") < note.index("## 实践")
+    assert note.index("概念正文") < note.index("visual://setup") < note.index("visual://concept") < note.index("## 实践")
     assert note.index("保留限制条件") < note.index("visual://practice")
     assert "\n```md\n## 伪标题\n```" in note
     assert "visual://unmatched" not in note
-    assert len(inserts["insertions"]) == 2
+    assert "visual://overflow" not in note
+    assert [item["markdown_image"] for item in inserts["insertions"]] == [
+        "visual://setup",
+        "visual://concept",
+        "visual://practice",
+    ]
+
+
+def test_versioned_visual_output_leaves_previous_artifacts_intact(tmp_path) -> None:
+    runner = RealPipelineRunner(PipelineSettings(tasks_dir=tmp_path))
+    existing = tmp_path / "task-one" / "visual_evidence"
+    existing.mkdir(parents=True)
+    previous = existing / "visual_note.md"
+    previous.write_text("上一版", encoding="utf-8")
+    revision = "a" * 32
+
+    _context, note_path, context_path = runner.build_and_export_visual_evidence(
+        task_id="task-one",
+        task_input=TaskInput(input_type=InputType.TRANSCRIPT_TEXT, source="文本"),
+        title="示例",
+        result=TaskResult(),
+        mode="text",
+        force=True,
+        revision=revision,
+    )
+
+    assert note_path.parent == tmp_path / "task-one" / "visual_revisions" / revision
+    assert note_path.is_file() and context_path.is_file()
+    assert previous.read_text(encoding="utf-8") == "上一版"

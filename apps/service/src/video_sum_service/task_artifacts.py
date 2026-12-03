@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
+from markdown_it import MarkdownIt
 
 from video_sum_core.models.tasks import TaskMindMap
 from video_sum_infra.config import ServiceSettings
@@ -122,6 +123,16 @@ def load_visual_note_markdown(visual_note_path: str | None) -> str:
         return Path(visual_note_path).read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+
+
+def count_visual_note_insertions(markdown: str, *, include_relative_frames: bool = False) -> int:
+    prefixes = ("visual://", "frames/") if include_relative_frames else ("visual://",)
+    return sum(
+        src.startswith(prefixes)
+        for block in MarkdownIt("commonmark").parse(markdown)
+        for image in (block.children or [])
+        if image.type == "image" and (src := image.attrGet("src"))
+    )
 
 
 VISUAL_FRAME_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}

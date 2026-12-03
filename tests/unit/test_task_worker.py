@@ -690,3 +690,52 @@ def test_worker_shutdown_cancels_pending_jobs() -> None:
     time.sleep(0.1)
 
     assert runner.started == [records[0].task_id]
+
+
+def test_visual_regeneration_preserves_previous_note_on_failure_and_can_publish_gallery_only(tmp_path: Path) -> None:
+    repository = create_repository()
+    record = create_task(repository)
+    previous = tmp_path / "old.md"
+    previous.write_text("原正文和图片", encoding="utf-8")
+    repository.save_result(record.task_id, TaskResult(
+        knowledge_note_markdown="原正文", visual_note_status="generating",
+        visual_enhanced_note_artifact_path=str(previous), visual_insert_count=1,
+    ))
+    repository.update_status(record.task_id, TaskStatus.COMPLETED)
+
+    class RegenerationRunner(PipelineRunner):
+        gallery_only = False
+
+        def supports_versioned_visual_output(self):
+            return True
+
+        def build_and_export_visual_evidence(self, *, revision, **kwargs):
+            assert revision and kwargs["force"]
+            if not self.gallery_only:
+                raise RuntimeError("测试视觉调用失败")
+            folder = tmp_path / revision
+            folder.mkdir()
+            note = folder / "visual_enhanced_note.md"
+            context = folder / "visual_context.json"
+            note.write_text("原正文", encoding="utf-8")
+            context.write_text("{}", encoding="utf-8")
+            return {"status": "partial", "frame_count": 1, "sampling": {"gallery_only": True}}, note, context
+
+    runner = RegenerationRunner()
+    worker = TaskWorker(repository, runner)
+    try:
+        worker.submit_visual_evidence(record.task_id, force=True)
+        wait_for(lambda: bool(repository.get_task(record.task_id).result.visual_note_error_message))
+        restored = repository.get_task(record.task_id).result
+        assert restored.visual_note_status == "ready"
+        assert restored.visual_enhanced_note_artifact_path == str(previous)
+        runner.gallery_only = True
+        worker.submit_visual_evidence(record.task_id, force=True)
+        wait_for(lambda: repository.get_task(record.task_id).result.visual_note_status == "partial")
+        published = repository.get_task(record.task_id).result
+        assert published.visual_insert_count == 0
+        assert published.visual_frame_count == 1
+        assert Path(published.visual_enhanced_note_artifact_path).read_text(encoding="utf-8") == "原正文"
+        assert previous.read_text(encoding="utf-8") == "原正文和图片"
+    finally:
+        worker.shutdown(wait=True)

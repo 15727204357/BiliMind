@@ -31,6 +31,7 @@ from video_sum_service.schemas import (
 from video_sum_service.context import settings_manager
 from video_sum_service.task_artifacts import (
     cleanup_task_files,
+    count_visual_note_insertions,
     load_task_mindmap,
     load_visual_context,
     load_visual_note_markdown,
@@ -236,17 +237,22 @@ def get_task_visual_evidence(task_id: str, request: Request) -> TaskVisualEviden
 
     context_path = result.artifacts.get("visual_context_path")
     context = load_visual_context(context_path) if context_path else None
-    note_path = result.visual_enhanced_note_artifact_path or result.visual_note_artifact_path or result.artifacts.get("visual_enhanced_note_path") or result.artifacts.get("visual_note_path")
+    enhanced_note_path = result.visual_enhanced_note_artifact_path or result.artifacts.get("visual_enhanced_note_path")
+    note_path = enhanced_note_path or result.visual_note_artifact_path or result.artifacts.get("visual_note_path")
+    markdown = load_visual_note_markdown(note_path)
+    insert_count = count_visual_note_insertions(markdown, include_relative_frames=bool(enhanced_note_path))
+    if context is not None:
+        context["insert_count"] = insert_count
     return TaskVisualEvidenceResponse(
         task_id=task_id,
-        mode=str(context.get("mode") if context else "text"),
+        mode=str(context.get("mode") if context else result.visual_note_mode),
         status=result.visual_note_status or (str(context.get("status")) if context else "idle"),
         error_message=result.visual_note_error_message,
         updated_at=result.visual_note_updated_at,
         frame_count=result.visual_frame_count,
-        insert_count=int(context.get("insert_count") or 0) if context else 0,
-        visual_note_markdown=load_visual_note_markdown(note_path),
-        enhanced_note_markdown=load_visual_note_markdown(note_path),
+        insert_count=insert_count,
+        visual_note_markdown=markdown,
+        enhanced_note_markdown=markdown,
         context=context,
     )
 

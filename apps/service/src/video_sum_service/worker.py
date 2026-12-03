@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Condition, Lock, Thread, current_thread
 from typing import Literal
+from uuid import uuid4
 
 from video_sum_core.models.tasks import (
     InputType,
@@ -985,6 +986,14 @@ class TaskWorker:
         if started_record is None or started_record.result is None:
             return
         current_result = started_record.result
+        previous_note = (
+            current_result.visual_enhanced_note_artifact_path or current_result.visual_note_artifact_path
+            or current_result.artifacts.get("visual_enhanced_note_path") or current_result.artifacts.get("visual_note_path")
+        )
+        has_previous_note = bool(previous_note and Path(previous_note).is_file())
+        previous_status = record.result.visual_note_status
+        if has_previous_note and previous_status not in {"ready", "partial"}:
+            previous_status = "ready" if current_result.visual_insert_count else "partial"
         self._repository.append_event(
             task_id=task_id,
             stage="visual_generating",
@@ -1004,6 +1013,8 @@ class TaskWorker:
                     payload=payload,
                 )
 
+            versioned = getattr(self._pipeline_runner, "supports_versioned_visual_output", lambda: False)()
+            options = {"revision": uuid4().hex} if versioned else {}
             context, note_path, context_path = self._pipeline_runner.build_and_export_visual_evidence(  # type: ignore[attr-defined]
                 task_id=task_id,
                 task_input=self._resolve_visual_task_input(record),
@@ -1012,15 +1023,27 @@ class TaskWorker:
                 mode=normalized_mode,
                 force=force,
                 on_event=handle_visual_event,
+                **options,
             )
             status_value = str(context.get("status") or "partial")
             error_message = "\n".join(str(item) for item in context.get("warnings", []) if str(item).strip()) or None
-            updated_record = self._repository.update_result(
-                task_id,
-                lambda existing: merge_llm_usage_records(
+            sampling = context.get("sampling")
+            gallery_only = status_value == "partial" and isinstance(sampling, dict) and sampling.get("gallery_only") is True
+            if versioned and (status_value == "ready" or gallery_only):
+                if not note_path or not context_path or not Path(note_path).is_file() or not Path(context_path).is_file():
+                    raise ValueError("图文笔记产物不完整。")
+
+            def publish_visual(existing: TaskResult) -> TaskResult:
+                updated = merge_llm_usage_records(
                     existing,
                     [item for item in context.get("llm_usage_breakdown", []) if isinstance(item, dict)],
-                ).model_copy(
+                )
+                if has_previous_note and status_value != "ready" and not gallery_only:
+                    return updated.model_copy(update={
+                        "visual_note_status": previous_status,
+                        "visual_note_error_message": error_message or "图文更新未完成，已保留旧版。",
+                    })
+                return updated.model_copy(
                     update={
                         "artifacts": {
                             **existing.artifacts,
@@ -1029,6 +1052,7 @@ class TaskWorker:
                             "visual_context_path": str(Path(context_path)),
                             "visual_frame_index_path": str(Path(note_path).parent / "frame_index.json"),
                             "visual_insert_plan_path": str(Path(note_path).parent / "visual_insert_plan.json"),
+                            "visual_keyframe_plan_path": str(Path(note_path).parent / "visual_keyframe_plan.json"),
                         },
                         "visual_note_status": status_value,
                         "visual_note_error_message": error_message if status_value in {"failed", "partial", "unsupported"} else None,
@@ -1039,8 +1063,9 @@ class TaskWorker:
                         "visual_frame_count": int(context.get("frame_count") or 0),
                         "visual_insert_count": int(context.get("insert_count") or 0),
                     }
-                ),
-            )
+                )
+
+            updated_record = self._repository.update_result(task_id, publish_visual)
             if updated_record is None or updated_record.result is None:
                 return
             final_result = updated_record.result
@@ -1072,7 +1097,7 @@ class TaskWorker:
                 task_id,
                 lambda existing: existing.model_copy(
                     update={
-                        "visual_note_status": "failed",
+                        "visual_note_status": previous_status if has_previous_note else "failed",
                         "visual_note_error_message": str(exc),
                         "visual_note_updated_at": datetime.now(timezone.utc),
                     }

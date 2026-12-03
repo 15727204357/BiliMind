@@ -1343,7 +1343,9 @@ export function VideoDetailPage({ refreshToken = 0, onRefresh, onOpenCookieSetti
   const knowledgeNoteModeLabel = effectiveKnowledgeNoteViewMode === "visual" ? "图文" : "纯文本";
   const visualKnowledgeNoteUnavailableText = selectedVisualEvidenceStatus === "generating"
     ? "图文笔记生成中，完成后可选"
-    : "当前任务没有图文笔记";
+    : selectedVisualEvidenceStatus === "partial" && selectedVisualEvidence?.frame_count
+      ? "本次截图可在素材区查看"
+      : "当前任务没有图文笔记";
   const visualEvidenceFrames = useMemo(
     () => buildVisualEvidenceItems(selectedTaskId, selectedVisualEvidence),
     [selectedTaskId, selectedVisualEvidence],
@@ -3390,11 +3392,8 @@ function formatVisualEvidenceStatus(status: string, frameCount: number, insertCo
   if (status === "generating") {
     return "生成中";
   }
-  if (status === "ready") {
-    return insertCount > 0 ? `${insertCount} 处插图 · ${frameCount} 张图` : `${frameCount} 张图`;
-  }
-  if (status === "partial") {
-    return frameCount ? `${frameCount} 张，部分降级` : "部分降级";
+  if (status === "ready" || status === "partial") {
+    return `正文 ${insertCount} 处插图 · 素材 ${frameCount} 张`;
   }
   if (status === "unsupported") {
     return "当前输入不支持";
@@ -3468,7 +3467,9 @@ function VisualEvidencePanel({
     ? "正在后台生成图文笔记，完成后会自动刷新。"
     : status === "unsupported"
       ? (errorMessage || "音频或纯文本任务没有可截图的视频画面。")
-    : status === "failed"
+      : status === "partial"
+        ? (errorMessage || "本次未筛到适合正文的画面。")
+        : status === "failed"
         ? (errorMessage || "图文笔记生成失败，可以稍后重试。")
         : "还没有生成图文笔记。";
   return <p className="detail-section-body">{message}</p>;
